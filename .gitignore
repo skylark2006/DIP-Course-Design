@@ -1,9 +1,30 @@
+# ROS / catkin build outputs
+build/
+devel/
+install/
+logs/
+*.bag
+*.bag.active
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
 
+# Generated media and tuning output
 *.mp4
 *.mov
 *.avi
 *.mkv
+*.result.png
+course_project_log.csv
+course_debug.mp4
+course_snapshot.png
+release/
+tools/test_images/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,18 @@
+<launch>
+  <!-- Course project main node.
+       Start the chassis and camera separately:
+         roslaunch dashgo_driver driver_imu.launch
+         roslaunch realsense2_camera rs_rgbd.launch
+       Then:
+         roslaunch course_project course.launch
+  -->
+  <arg name="config" default="$(find course_project)/config/course.yaml" />
+  <arg name="route" default="2" />
+  <arg name="show_gui" default="true" />
+
+  <node pkg="course_project" type="course_project_node" name="course_project" output="screen">
+    <param name="config" value="$(arg config)" />
+    <param name="route" value="$(arg route)" />
+    <param name="show_gui" value="$(arg show_gui)" />
+  </node>
+</launch>

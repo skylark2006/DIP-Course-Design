@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>course_project</name>
+  <version>1.0.0</version>
+  <description>
+    Digital Image Processing course project: follow an L-shaped cone track,
+    avoid two obstacle cones, detect and track a printed digit 0/1/2 without
+    deep learning. All perception and control runs on a single RGB camera.
+  </description>
+
+  <maintainer email="skylark2006@users.noreply.github.com">Skylark</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>roscpp</depend>
+  <depend>roslib</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>cv_bridge</depend>
+
+  <export>
+  </export>
+</package>

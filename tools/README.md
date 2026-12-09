@@ -1,0 +1,24 @@
+# 调参工具
+
+## HSV 阈值
+
+```bash
+python3 hsv_tuner.py --video /path/to/track.mp4
+# USB 摄像头
+python3 hsv_tuner.py --camera 0
+# ROS 实时话题（需要 source ROS 环境）
+python3 hsv_tuner.py --ros-topic /camera/color/image_raw
+```
+
+- 拖动 Hmin/Hmax/Smin/Smax/Vmin/Vmax。
+- 红色/橙色跨 0° 时，让 `Hmin > Hmax`，脚本会自动按两段处理。
+- 按 `s` 保存到 `tools/hsv_tuned.yaml`，把对应值复制到
+  `src/course_project/config/course.yaml` 的 `cone.*`。
+- 现场光照变化大时，以实际赛道上的锥桶为准，不要照搬默认值。
+
+## 建议流程
+
+1. 先录一段机器人相机的原始视频（`/camera/color/image_raw`）。
+2. 用 `--video` 打开，调到一个阈值能稳定框住远近锥桶、地板和背景不进来。
+3. 记录当时的 H/S/V 范围。
+4. 换到另一个光照位置再确认一次；取两组都能用的交集/折中值。

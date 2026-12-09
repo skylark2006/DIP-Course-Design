@@ -1,0 +1,120 @@
+# ============================================================
+# 数字图像处理课程设计 · 运行配置
+# 修改后直接重新运行节点即可，不需要重新编译。
+# 长度/面积阈值均按 process_width x process_height 的比例或像素给出。
+# ============================================================
+
+# 路线：1 = 绿色 Route 1（先左、过弯右）；2 = 蓝色 Route 2（先右、过弯左）
+route: 2
+
+# ROS 话题
+camera_topic: /camera/color/image_raw
+cmd_vel_topic: /cmd_vel
+imu_topic: /imu/data
+odom_topic: /odom
+status_topic: /course_project/status
+
+# 处理分辨率。相机若是 16:9，请改成 640x360，保持原始宽高比。
+process_width: 640
+process_height: 480
+
+show_gui: true
+save_debug_video: false
+debug_video_path: course_debug.mp4
+log_path: course_project_log.csv
+
+# ---------------- 锥桶检测 ----------------
+# 橙红色双区间（H 跨 0 度）：[h_min1,h_max1] U [h_min2,h_max2]
+cone.h_min1: 0
+cone.h_max1: 20
+cone.h_min2: 165
+cone.h_max2: 180
+cone.s_min: 120
+cone.s_max: 255
+cone.v_min: 55
+cone.v_max: 255
+
+cone.min_area: 220
+cone.max_area_ratio: 0.12
+cone.min_aspect: 1.00
+cone.max_aspect: 5.50
+cone.min_extent: 0.30
+cone.max_extent: 0.72
+cone.blur_ksize: 5
+cone.open_ksize: 3
+cone.close_w: 5
+cone.close_h: 9
+cone.merge_iou: 0.35
+cone.roi_top_ratio: 0.18
+
+# ---------------- 车道估计 ----------------
+lane.center_init_ratio: 0.50
+lane.side_deadband_ratio: 0.04
+lane.min_width_ratio: 0.10
+lane.max_width_ratio: 0.80
+lane.ema_alpha: 0.35
+lane.width_ema_alpha: 0.20
+lane.obstacle_center_ratio: 0.22
+lane.obstacle_min_y_ratio: 0.45
+lane.lookahead_min_y: 0.38
+lane.lookahead_max_y: 0.86
+lane.mask_close_w: 5
+lane.mask_close_h: 35
+
+# ---------------- 控制与状态机 ----------------
+control.cruise_speed: 0.18
+control.slow_speed: 0.10
+control.turn_speed: 0.05
+control.max_angular: 0.55
+control.steer_kp: 1.60
+control.steer_kd: 0.05
+
+control.obstacle_pass_offset_ratio: 0.30
+control.obstacle_trigger_y_ratio: 0.52
+control.obstacle_passed_y_ratio: 0.90
+control.min_pass_distance: 1.00
+control.max_pass_distance: 3.00
+control.corner_trigger_y_ratio: 0.60
+control.corner_turn_y_ratio: 0.70
+control.max_approach_distance: 3.50
+
+control.turn_rate: 0.50
+control.turn_angle_deg: 88.0
+control.turn_timeout: 4.5
+control.follow2_min_time: 2.0
+control.exit_min_time: 3.0
+control.exit_no_cone_frames: 25
+control.exit_y_ratio: 0.95
+control.exit_extra_distance: 1.0
+control.stop_hold_time: 0.8
+
+control.search_rate: 0.35
+control.search_switch_time: 4.0
+control.search_timeout: 30.0
+control.digit_lock_frames: 5
+
+# ---------------- 数字跟踪 ----------------
+track.target_size: 0.35
+track.kp_ang: 1.20
+track.kd_ang: 0.15
+track.max_ang: 0.55
+track.kp_lin: 0.80
+track.max_fwd: 0.22
+track.max_back: 0.12
+track.deadband_x: 0.02
+track.lost_stop_time: 0.50
+track.lost_search_time: 3.0
+
+# ---------------- 数字识别 ----------------
+digit.paper_min_area_ratio: 0.012
+digit.paper_max_area_ratio: 0.85
+digit.paper_min_aspect: 0.45
+digit.paper_max_aspect: 1.80
+digit.digit_min_area_ratio: 0.005
+digit.digit_min_height_ratio: 0.12
+# 留空则使用 <package>/data/templates
+digit.template_dir: ""
+digit.classify_every: 10
+digit.vote_window: 12
+digit.vote_min: 6
+digit.min_confidence: 0.45
