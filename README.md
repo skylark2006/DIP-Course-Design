@@ -29,11 +29,13 @@
 推荐直接把仓库克隆/拷贝成 `~/dip_ws`：
 
 ```bash
-git clone <repo-url> ~/dip_ws
+git clone https://github.com/skylark2006/DIP-Course-Design.git ~/dip_ws
 cd ~/dip_ws
 catkin_make
 source devel/setup.bash
 ```
+
+有 SSH key 也可以用 `git clone git@github.com:skylark2006/DIP-Course-Design.git ~/dip_ws`。
 
 如果小车上已经有老师的 `~/dip_ws`，也可以只覆盖功能包：
 
