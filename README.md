@@ -277,8 +277,3 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 - `course_sim` 只用于开发验证，不能作为课程报告里的真实实验结果。
 - 以下配置项目前为**预留**，代码未使用：`control.follow2_min_time`、`control.digit_lock_frames`、`digit.classify_every`。
 
----
-
-## 9. 提交材料
-
-`submission/` 只保留占位说明。课程报告、答辩视频、组员信息属于个人材料，**不要提交到公开仓库**；按老师要求单独打包提交。
