@@ -30,7 +30,7 @@ struct ConeParams {
 
 struct LaneParams {
     double center_init_ratio = 0.5;
-    double side_deadband_ratio = 0.04;
+    double side_deadband_ratio = 0.02;
     double min_width_ratio = 0.10;
     double max_width_ratio = 0.80;
     double ema_alpha = 0.35;
