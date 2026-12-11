@@ -1,0 +1,92 @@
+\documentclass[border=5pt]{standalone}
+\usepackage[UTF8,scheme=plain]{ctex}
+\usepackage{amsmath,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\begin{document}
+\begin{tikzpicture}[
+  font=\small,
+  process/.style={draw=blue!65!black,fill=blue!3,rounded corners=2pt,
+    align=left,text width=104mm,inner sep=6pt},
+  inspect/.style={draw=teal!65!black,fill=teal!4,rounded corners=2pt,
+    align=left,text width=44mm,inner sep=5pt,font=\footnotesize},
+  flow/.style={-{Latex[length=2mm]},thick,draw=blue!65!black},
+  debug/.style={-{Latex[length=1.7mm]},dashed,draw=teal!65!black}
+]
+
+\node[process] (camera) {\textbf{1\quad 相机采集与预处理}\\
+输入：\texttt{/camera/color/image\_raw} 彩色图像。\\
+方法：读取最新帧并转换为三通道图像，缩放至处理尺寸。\\
+输出：默认 $640\times480$ 像素的彩色帧；记图像宽、高为 $W,H$。};
+
+\node[process,below=4mm of camera] (cone) {\textbf{2\quad 锥桶检测}\\
+输入：处理帧。高斯平滑后进行色相、饱和度、明度阈值分割：
+色相 $[0,20]\cup[165,180]$，饱和度 $\ge120$，明度 $\ge55$。\\
+屏蔽顶部 $0.18H$，开运算去噪，竖向闭运算连接反光带两侧，
+提取外轮廓并合并碎片；保留面积介于 $220$ 像素与 $0.12WH$ 的候选，再筛选形状。\\
+输出：二值掩膜、锥桶外接框、底边中点及轮廓面积。};
+
+\node[process,below=4mm of cone] (lane) {\textbf{3\quad 车道与障碍估计}\\
+输入：掩膜、锥桶底点及历史车道估计。优先在 $[0.38H,0.86H]$
+范围内配对左右锥桶，按底点高度差与历史中心、宽度评分；
+配对失败时，扫描掩膜两侧间隙并取中位数。\\
+输出：平滑后的中心 $x_c$、宽度 $b$ 和有效标志；在车道中心
+附近且底点纵坐标 $y_b\ge0.45H$ 的候选中，优先选底点靠下的障碍桶。};
+
+\node[process,below=4mm of lane] (fsm) {\textbf{4\quad 状态机与横向目标选择}\\
+输入：车道估计、障碍与转角锥桶、路线、航向、里程计及时间。\\[2pt]
+\texttt{FOLLOW\_1}（居中）$\to$
+\texttt{PASS\_1}（绕障）：障碍底点 $y_b>0.52H$。\\
+\texttt{PASS\_1} $\to$ \texttt{APPROACH\_TURN}：
+$y_b>0.90H$，或满足丢失帧数与行驶距离判据。\\
+\texttt{APPROACH\_TURN} $\to$ \texttt{TURN\_LEFT}：
+转角桶底点 $>0.70H$，或满足行驶距离等补充判据。\\
+\texttt{TURN\_LEFT} $\to$ \texttt{FOLLOW\_2}：
+有效航向变化达 $88^\circ$，或满足视觉对齐或超时判据。\\
+\texttt{FOLLOW\_2} $\to$ \texttt{STOP} $\to$ \texttt{SEARCH}：
+第二段超过 $3\,\mathrm{s}$，连续至少 $25$ 帧无前方锥桶，
+且消失后位移超过 $1.0\,\mathrm{m}$（无里程计时改用计时）等条件满足后停车，
+停 $0.8\,\mathrm{s}$ 后搜索数字。\\[2pt]
+输出：状态与目标横坐标 $x_t$；绕障偏移量为
+$0.30\max(b,0.18W)$，路线 2 先右后左，路线 1 反向。
+转弯时直接采用设定速度。};
+
+\node[process,below=4mm of fsm] (control) {\textbf{5\quad 速度计算与发布}\\
+输入：状态、$x_t$、图像宽度和帧间隔。直行与绕障时，
+由 $e=(x_t-W/2)/W$ 及滤波误差变化率计算角速度，
+限幅为 $\pm0.55\,\mathrm{rad/s}$；误差大或车道窄时降速。\\
+左转时取 $v=0.05\,\mathrm{m/s}$、$\omega=0.50\,\mathrm{rad/s}$。\\
+输出：\texttt{/cmd\_vel} 上的线速度 $v$ 和角速度 $\omega$；
+图像断流超过 $1\,\mathrm{s}$ 发布零速。};
+
+\node[inspect,right=7mm of camera] (d1) {\textbf{相机输入检查}\\
+\texttt{rqt\_image\_view} 查看原图；\\
+\texttt{rostopic hz} 检查帧率；\\
+画面拉伸时核对处理宽高比。};
+\node[inspect,right=7mm of cone] (d2) {\textbf{颜色与轮廓检查}\\
+\texttt{hsv\_tuner} 看调参画面与掩膜；\\
+\texttt{cone\_mask} 看运行时掩膜；\\
+无白块查颜色阈值；有白块无框查形态学处理及轮廓筛选。};
+\node[inspect,right=7mm of lane] (d3) {\textbf{车道估计检查}\\
+\texttt{course\_project}：蓝青线为车道中心，灰线为图像中心，
+绿框为配对边界桶，红框为障碍候选。\\
+中心跳动时查配对范围与平滑系数。};
+\node[inspect,right=7mm of fsm] (d4) {\textbf{状态切换检查}\\
+主窗左上角看状态，核对锥桶底点、航向与里程计。\\
+主窗不画 $x_t$，也不显示转弯触发原因；红框不一定是转角桶。\\
+数字二值图可用时才更新 \texttt{digit\_binary}。};
+\node[inspect,right=7mm of control] (d5) {\textbf{速度检查}\\
+主窗的 $v,\omega$ 是指令值；用
+\texttt{rostopic echo /cmd\_vel} 核对发布值，实际运动看里程计。\\
+\texttt{show\_gui:=true} 开启主节点图像窗口；实车脚本默认关闭。};
+
+\foreach \a/\b in {camera/cone,cone/lane,lane/fsm,fsm/control}
+  \draw[flow] (\a.south) -- (\b.north);
+\foreach \a/\b in {camera/d1,cone/d2,lane/d3,fsm/d4,control/d5}
+  \draw[debug] (\a.east) -- (\b.west);
+\coordinate (loop) at ($(control.west)+(-6mm,0)$);
+\draw[flow] (control.west) -- (loop) |- (camera.west);
+\path (loop) -- (loop |- camera.west)
+  node[midway,left=1pt,rotate=90,anchor=south,font=\footnotesize]
+  {车辆运动改变视角，下一帧重新估计};
+\end{tikzpicture}
+\end{document}

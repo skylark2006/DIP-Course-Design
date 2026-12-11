@@ -1,0 +1,12 @@
+<launch>
+  <!-- Require an explicit route for the combined hardware launch. -->
+  <arg name="route" />
+  <arg name="show_gui" default="true" />
+
+  <include file="$(find dashgo_driver)/launch/driver_imu.launch" />
+  <include file="$(find realsense2_camera)/launch/rs_rgbd.launch" />
+  <include file="$(find course_project)/launch/course.launch">
+    <arg name="route" value="$(arg route)" />
+    <arg name="show_gui" value="$(arg show_gui)" />
+  </include>
+</launch>
