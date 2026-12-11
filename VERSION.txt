@@ -1,0 +1,25 @@
+DIP-Course-Design USB package
+date: 2026-12-11
+tag: usb-20261211
+branch: release/usb-20261211
+repo: https://github.com/skylark2006/DIP-Course-Design
+
+Contents:
+- src/course_project (main package)
+- src/CMakeLists.txt (catkin toplevel)
+- config, launch, templates
+- start_car.sh, install_usb.sh
+- tools/hsv_tuner.py, tools/test_cmd_vel.sh, tools/preflight.sh
+- docs: parameter table, field checklist, remote debugging, requirements
+- RUNBOOK_USB.md
+
+Not included:
+- teacher exp1-exp4 reference packages
+- build/, devel/
+- course report, defense video, personal information
+- large PDFs and screenshots
+
+Build:
+  bash install_usb.sh
+Run:
+  bash start_car.sh

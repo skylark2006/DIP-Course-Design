@@ -1,5 +1,14 @@
 # 调参工具
 
+## 一键预检
+
+```bash
+source devel/setup.bash
+bash tools/preflight.sh
+```
+
+检查 ROS、`course_project`、驱动、`gnome-terminal`、Python OpenCV 和当前话题。
+
 ## 底盘方向符号测试
 
 先确认 `cmd_vel` 的正方向，再跑课设。把车架空或清空场地：

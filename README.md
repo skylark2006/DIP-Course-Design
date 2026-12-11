@@ -215,8 +215,10 @@ bash tools/test_cmd_vel.sh
 │  ├─ 参数表.md                # ★ 当前参数总表
 │  ├─ 现场调试清单.md
 │  └─ 远程调试指南.md          # SSH / 实车桌面调试
-├─ tools/                      # HSV 调参、cmd_vel 方向测试
+├─ tools/                      # HSV 调参、cmd_vel 方向测试、预检
 ├─ start_car.sh                # 实车一键启动
+├─ install_usb.sh              # USB 离线包一键编译
+├─ RUNBOOK_USB.md              # USB 包运行说明
 ├─ progress.md                 # 团队进度记录
 ├─ submission/                 # 报告/答辩视频占位（个人材料不进公开仓库）
 └─ README.md
@@ -306,4 +308,36 @@ bash tools/test_cmd_vel.sh
 - 没有 `/imu/data` 时，转弯退化为定时；没有 `/odom` 时，出赛道退化为计时。建议保留 IMU/odom。
 - `course_sim` 只用于开发验证，不能作为课程报告里的真实实验结果。
 - 以下配置项目前为**预留**，代码未使用：`control.follow2_min_time`、`control.digit_lock_frames`、`digit.classify_every`。
+
+---
+
+## 9. USB 离线包
+
+现场不能上网时，用 `release/` 下的运行包，不依赖 GitHub：
+
+```text
+release/DIP-Course-Design_usb_20261211.zip
+release/DIP-Course-Design_usb_20261211.bundle   # 可选：完整 git 历史
+```
+
+- zip 是运行包：`course_project` + 配置 + 模板 + 脚本 + 关键文档；不含老师实验代码、报告、`build/devel`。
+- 详细步骤见 [RUNBOOK_USB.md](RUNBOOK_USB.md)。
+- 一次性命令：
+
+```bash
+unzip DIP-Course-Design_usb_20261211.zip -d ~/
+cd ~/DIP-Course-Design
+bash install_usb.sh
+source devel/setup.bash
+bash tools/preflight.sh
+```
+
+- 也可以把 `release/` 下的 `.bundle` 拷到 U 盘，在离线电脑上 `git clone DIP-Course-Design_usb_20261211.bundle`，得到完整仓库历史。
+- 版本标签：`usb-20261211`；分支：`release/usb-20261211`。
+
+---
+
+## 10. 提交材料
+
+`submission/` 只保留占位说明。课程报告、答辩视频、组员信息属于个人材料，**不要提交到公开仓库**；按老师要求单独打包提交。
 
