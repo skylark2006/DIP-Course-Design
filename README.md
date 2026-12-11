@@ -213,6 +213,7 @@ bash tools/test_cmd_vel.sh
 │  ├─ 课设要求.md
 │  ├─ 课程设计实施方案.md
 │  ├─ 参数表.md                # ★ 当前参数总表
+│  ├─ 一步一步操作.md          # ★ 从 U 盘到全流程的分步指令
 │  ├─ 现场调试清单.md
 │  └─ 远程调试指南.md          # SSH / 实车桌面调试
 ├─ tools/                      # HSV 调参、cmd_vel 方向测试、预检
@@ -324,7 +325,7 @@ release/DIP-Course-Design_usb_20261212.bundle    # 可选：完整 git 历史
 - 精简包：`course_project` + 配置 + 模板 + 脚本 + 关键文档。
 - 完整包：精简包 + 老师 `exp1`–`exp4` + `docs/` 讲义/流程图 + `progress.md`，适合测试全流程。
 - 两个 zip 都不含报告、`build/devel`。
-- 详细步骤见 [RUNBOOK_USB.md](RUNBOOK_USB.md)。
+- 详细步骤见 [RUNBOOK_USB.md](RUNBOOK_USB.md)；更细的逐条操作见 [docs/一步一步操作.md](docs/一步一步操作.md)。
 - 一次性命令：
 
 ```bash
