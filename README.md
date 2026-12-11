@@ -6,6 +6,10 @@
 
 > 本仓库是学生课程设计工程，不是老师的标准答案。`src/exp1`–`src/exp4` 是老师提供的实验基础代码，主功能在 `src/course_project`。
 
+- 仓库：<https://github.com/skylark2006/DIP-Course-Design>
+- 当前参数表：[docs/参数表.md](docs/参数表.md)（参数版本 v1，2026-12-10）
+- 最近更新：2026-12-10
+
 ---
 
 ## 1. 平台与环境
@@ -178,13 +182,13 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 │  │  ├─ src/                  # 检测、车道、数字、状态机、ROS 节点、replay、sim
 │  │  ├─ config/course.yaml    # 所有阈值/速度/话题
 │  │  ├─ launch/course.launch
-│  │  ├─ data/templates/       # 0/1/2 模板
-│  │  └─ tools/                # HSV 调参
+│  │  └─ data/templates/       # 0/1/2 模板
 │  ├─ exp1/ … exp4/            # 老师实验基础代码（参考）
 │  └─ README.md
 ├─ docs/
 │  ├─ 课设要求.md
 │  ├─ 课程设计实施方案.md
+│  ├─ 参数表.md                # ★ 当前参数总表
 │  └─ 现场调试清单.md
 ├─ tools/                      # HSV 调参脚本
 ├─ submission/                 # 报告/答辩视频占位（个人材料不进公开仓库）
@@ -193,21 +197,37 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 
 ---
 
-## 6. 配置说明
+## 6. 参数表
 
-所有可调参数在 `src/course_project/config/course.yaml`，常用项：
+完整参数表（60+ 项，含单位、含义、调参建议、预留项和修改记录）：
 
-| 参数 | 说明 |
-| --- | --- |
-| `route` | 1 = 绿色，2 = 蓝色 |
-| `camera_topic` / `cmd_vel_topic` | 话题名 |
-| `process_width` / `process_height` | 处理分辨率，保持相机宽高比 |
-| `cone.h_*` / `cone.s_min` / `cone.v_min` | 锥桶 HSV 阈值 |
-| `cone.min_area` / `max_area_ratio` / `max_extent` | 锥桶形状过滤 |
-| `control.cruise_speed` / `slow_speed` / `turn_speed` | 直道/绕障/转弯速度 |
-| `control.turn_angle_deg` / `turn_rate` | 转弯角度/角速度 |
-| `control.exit_no_cone_frames` / `exit_extra_distance` | 出赛道判定 |
-| `track.target_size` / `kp_ang` / `kp_lin` | 数字跟踪距离/增益 |
+**→ [docs/参数表.md](docs/参数表.md)**
+
+当前关键参数（2026-12-10，参数版本 v1）：
+
+| 参数 | 当前值 | 说明 |
+| --- | --- | --- |
+| `route` | `2` | 蓝色 Route 2；绿色改 `1` |
+| `process_width × process_height` | `640 × 480` | 处理分辨率，保持相机宽高比 |
+| `cone.h_min1`–`cone.h_max2` | `0–20` ∪ `165–180` | 橙红色 HSV 双区间 |
+| `cone.s_min` / `cone.v_min` | `120` / `55` | 饱和度/亮度下限 |
+| `cone.min_area` / `max_area_ratio` | `220` / `0.12` | 锥桶面积过滤 |
+| `cone.max_extent` / `close_h` | `0.72` / `9` | 形状过滤/白带连接 |
+| `lane.side_deadband_ratio` | `0.02` | 左右边界判定死区 |
+| `lane.mask_close_h` | `35` | 车道掩膜兜底闭运算 |
+| `control.cruise_speed` | `0.18` | 直道巡航（m/s） |
+| `control.slow_speed` | `0.10` | 绕障/接近转角（m/s） |
+| `control.turn_speed` | `0.05` | 转弯前进（m/s） |
+| `control.turn_rate` | `0.50` | 转弯角速度（rad/s） |
+| `control.turn_angle_deg` | `88.0` | IMU 目标转角（deg） |
+| `control.obstacle_pass_offset_ratio` | `0.30` | 绕障横移 / 车道宽 |
+| `control.obstacle_trigger_y_ratio` | `0.52` | 触发绕障的 base y 比例 |
+| `control.exit_no_cone_frames` | `25` | 连续无锥桶帧数 |
+| `control.exit_y_ratio` | `0.95` | 前方锥桶判定比例 |
+| `control.exit_extra_distance` | `1.0` | 无锥桶后多走距离（m） |
+| `track.target_size` | `0.35` | 跟踪纸高 / 图像高 |
+| `track.kp_ang` / `kp_lin` | `1.20` / `0.80` | 跟踪左右/前后增益 |
+| `digit.vote_min` / `min_confidence` | `6` / `0.45` | 数字锁定票数/置信度 |
 
 修改 yaml 后重新运行节点即可，不需要重新编译。
 
@@ -229,15 +249,31 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 
 ## 8. 当前状态与已知限制
 
-- 代码已在 Ubuntu 20.04 + ROS Noetic + OpenCV 4.2 的 WSL 环境编译通过。
-- 数字识别在老师课件的 0/1/2 纸面测试图上通过（置信度约 0.88–0.94）；真实打印纸需要现场复测。
-- 闭环仿真已能跑完 L 形赛道、绕障、左转、横向车道和出赛道；真实相机阈值/速度仍需现场标定。
+### 8.1 当前状态（2026-12-10）
+
+| 项目 | 状态 |
+| --- | --- |
+| 代码仓库 | 已上传 public：<https://github.com/skylark2006/DIP-Course-Design> |
+| 参数版本 | v1（见 [docs/参数表.md](docs/参数表.md)） |
+| WSL ROS Noetic 编译 | 通过（`catkin_make`） |
+| 数字 0/1/2 模板测试 | 通过，置信度约 0.94 / 0.92 / 0.92 |
+| 闭环仿真 | L 赛道、绕障、左转、横向车道、出赛道已跑通；跟踪段继续调 |
+| 真实小车 | **未验证**，当前参数为保守初值 |
+| 真实相机阈值 | 待现场用 `tools/hsv_tuner.py` 标定 |
+
+### 8.2 最近更新
+
+- **2026-12-10**：新增 `docs/参数表.md`（60+ 项，含单位/调参建议/预留项/修改记录）。
+- **2026-12-10**：`lane.side_deadband_ratio` 统一为 `0.02` 并接入代码；参数表与 yaml 对齐。
+- **2026-12-10**：README 增加仓库地址、完整参数表入口、当前状态和最近更新。
+- 更早：清理调试视频/截图约 33.8 MB；移除老师“实验五完成版”源码，仅保留 `exp1`–`exp4` 基础模板。
+
+### 8.3 已知限制
+
+- 数字识别在老师课件的 0/1/2 纸面测试图上通过；**真实打印纸需要现场复测**。
 - **尚未在真实小车上完成验收**。仓库里的参数是保守初值，不是最终比赛参数。
 - 如果相机不是 4:3，请修改 `process_width/process_height`；如果话题名不同，修改 `camera_topic`。
 - 没有 `/imu/data` 时，转弯退化为定时；没有 `/odom` 时，出赛道退化为计时。建议保留 IMU/odom。
+- `course_sim` 只用于开发验证，不能作为课程报告里的真实实验结果。
+- 以下配置项目前为**预留**，代码未使用：`control.follow2_min_time`、`control.digit_lock_frames`、`digit.classify_every`。
 
----
-
-## 9. 提交材料
-
-`submission/` 只保留占位说明。课程报告、答辩视频、组员信息属于个人材料，**不要提交到公开仓库**；按老师要求单独打包提交。

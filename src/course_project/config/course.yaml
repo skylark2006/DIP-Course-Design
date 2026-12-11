@@ -49,7 +49,7 @@ cone.roi_top_ratio: 0.18
 
 # ---------------- 车道估计 ----------------
 lane.center_init_ratio: 0.50
-lane.side_deadband_ratio: 0.04
+lane.side_deadband_ratio: 0.02
 lane.min_width_ratio: 0.10
 lane.max_width_ratio: 0.80
 lane.ema_alpha: 0.35

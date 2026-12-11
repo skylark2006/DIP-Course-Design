@@ -133,7 +133,7 @@ LaneObservation LaneEstimator::update(const std::vector<Cone>& cones, const cv::
     const float ref_y = H * 0.62f;
     const float y_min = H * static_cast<float>(p_.lookahead_min_y);
     const float y_max = H * static_cast<float>(p_.lookahead_max_y);
-    const float deadband = W * 0.02f;
+    const float deadband = W * static_cast<float>(p_.side_deadband_ratio);
 
     std::vector<int> left_ids;
     std::vector<int> right_ids;
