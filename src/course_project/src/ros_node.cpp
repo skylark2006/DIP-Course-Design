@@ -209,6 +209,7 @@ int main(int argc, char** argv) {
     spinner.start();
     ros::Rate rate(30.0);
     double last_t = ros::Time::now().toSec();
+    course::Mode last_logged_mode = course::Mode::INIT;
 
     ROS_INFO("course_project_node started. Press q/ESC in the image window to stop.");
 
@@ -275,6 +276,13 @@ int main(int argc, char** argv) {
         twist.angular.z = applied.angular_z;
         cmd_pub.publish(twist);
 
+        if (controller.mode() != last_logged_mode) {
+            ROS_INFO("mode -> %s raw(v=%.2f,w=%.2f) applied(v=%.2f,w=%.2f) lane=%.0f/%.0f cones=%d obs=%d",
+                     course::modeName(controller.mode()), cmd.linear_x, cmd.angular_z,
+                     applied.linear_x, applied.angular_z, lane.center_x, lane.width,
+                     static_cast<int>(detection.cones.size()), lane.obstacle_id);
+            last_logged_mode = controller.mode();
+        }
         ROS_INFO_THROTTLE(1.0, "mode=%s raw(v=%.2f,w=%.2f) applied(v=%.2f,w=%.2f)",
                           course::modeName(controller.mode()), cmd.linear_x, cmd.angular_z,
                           applied.linear_x, applied.angular_z);
