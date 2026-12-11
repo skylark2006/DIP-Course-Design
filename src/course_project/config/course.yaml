@@ -14,6 +14,12 @@ imu_topic: /imu/data
 odom_topic: /odom
 status_topic: /course_project/status
 
+# 底盘方向符号。先做 tools/test_cmd_vel.sh 的符号测试：
+# - 若 +linear.x 让小车后退，把 cmd_linear_sign 改成 -1
+# - 若 +angular.z 让小车右转（ROS 正方向应为左转），改成 cmd_angular_sign: -1
+cmd_linear_sign: 1
+cmd_angular_sign: 1
+
 # 处理分辨率。相机若是 16:9，请改成 640x360，保持原始宽高比。
 process_width: 640
 process_height: 480

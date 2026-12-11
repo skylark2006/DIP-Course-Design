@@ -112,6 +112,12 @@ struct Config {
     std::string odom_topic = "/odom";
     std::string status_topic = "/course_project/status";
 
+    // Hardware direction mapping. +1 keeps the ROS convention; use -1 when
+    // the chassis moves backwards for a positive linear.x, or turns the
+    // opposite way for a positive angular.z.
+    int cmd_linear_sign = 1;
+    int cmd_angular_sign = 1;
+
     int process_width = 640;
     int process_height = 480;
     bool show_gui = true;

@@ -100,6 +100,8 @@ bool Config::load(const std::string& path, std::string* error) {
     gets("imu_topic", imu_topic);
     gets("odom_topic", odom_topic);
     gets("status_topic", status_topic);
+    geti("cmd_linear_sign", cmd_linear_sign);
+    geti("cmd_angular_sign", cmd_angular_sign);
     geti("process_width", process_width);
     geti("process_height", process_height);
     getb("show_gui", show_gui);
@@ -194,6 +196,14 @@ bool Config::load(const std::string& path, std::string* error) {
 
     if (route != 1 && route != 2) {
         if (error) *error = "route must be 1 or 2";
+        ok = false;
+    }
+    if (cmd_linear_sign != 1 && cmd_linear_sign != -1) {
+        if (error) *error = "cmd_linear_sign must be 1 or -1";
+        ok = false;
+    }
+    if (cmd_angular_sign != 1 && cmd_angular_sign != -1) {
+        if (error) *error = "cmd_angular_sign must be 1 or -1";
         ok = false;
     }
     if (process_width < 160 || process_height < 120) {

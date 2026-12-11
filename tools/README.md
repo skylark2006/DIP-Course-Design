@@ -1,5 +1,21 @@
 # 调参工具
 
+## 底盘方向符号测试
+
+先确认 `cmd_vel` 的正方向，再跑课设。把车架空或清空场地：
+
+```bash
+source /opt/ros/noetic/setup.bash
+bash tools/test_cmd_vel.sh
+```
+
+按提示记录 4 个方向：
+
+- `+linear.x` 应前进；若后退，把 `course.yaml` 的 `cmd_linear_sign` 改成 `-1`
+- `+angular.z` 应左转；若右转，把 `cmd_angular_sign` 改成 `-1`
+
+改完只重启 `course_project_node`，不需要重新编译。
+
 ## HSV 阈值
 
 ```bash

@@ -115,8 +115,21 @@ int main(int argc, char** argv) {
     if (route == 1 || route == 2) cfg.route = route;
     pnh.param("show_gui", cfg.show_gui, cfg.show_gui);
     pnh.param("save_debug_video", cfg.save_debug_video, cfg.save_debug_video);
+    pnh.param("cmd_linear_sign", cfg.cmd_linear_sign, cfg.cmd_linear_sign);
+    pnh.param("cmd_angular_sign", cfg.cmd_angular_sign, cfg.cmd_angular_sign);
+
+    if (cfg.cmd_linear_sign != 1 && cfg.cmd_linear_sign != -1) {
+        ROS_WARN("cmd_linear_sign must be 1 or -1; using 1");
+        cfg.cmd_linear_sign = 1;
+    }
+    if (cfg.cmd_angular_sign != 1 && cfg.cmd_angular_sign != -1) {
+        ROS_WARN("cmd_angular_sign must be 1 or -1; using 1");
+        cfg.cmd_angular_sign = 1;
+    }
 
     ROS_INFO("course_project config: %s", cfg_path.c_str());
+    ROS_INFO("cmd_vel sign: linear=%d angular=%d", cfg.cmd_linear_sign,
+             cfg.cmd_angular_sign);
     ROS_INFO("route = %d (%s)", cfg.route,
              cfg.route == 2 ? "blue: obstacle right, corner left" : "green: obstacle left, corner right");
     ROS_INFO("camera = %s, cmd_vel = %s", cfg.camera_topic.c_str(), cfg.cmd_vel_topic.c_str());
@@ -250,15 +263,26 @@ int main(int argc, char** argv) {
         last_t = now;
         cmd = controller.update(detection.cones, lane, digit, imu, odom, now, dt);
 
+        // Logical command from the controller -> physical command for this
+        // chassis. Keep the sign mapping in one place; all logs/HUD use the
+        // applied values so "echo /cmd_vel" and the screen agree.
+        course::Command applied = cmd;
+        applied.linear_x *= cfg.cmd_linear_sign;
+        applied.angular_z *= cfg.cmd_angular_sign;
+
         geometry_msgs::Twist twist;
-        twist.linear.x = cmd.linear_x;
-        twist.angular.z = cmd.angular_z;
+        twist.linear.x = applied.linear_x;
+        twist.angular.z = applied.angular_z;
         cmd_pub.publish(twist);
+
+        ROS_INFO_THROTTLE(1.0, "mode=%s raw(v=%.2f,w=%.2f) applied(v=%.2f,w=%.2f)",
+                          course::modeName(controller.mode()), cmd.linear_x, cmd.angular_z,
+                          applied.linear_x, applied.angular_z);
 
         std_msgs::String status;
         std::ostringstream ss;
         ss << course::modeName(controller.mode()) << " v=" << std::fixed << std::setprecision(2)
-           << cmd.linear_x << " w=" << cmd.angular_z << " lane=" << lane.center_x
+           << applied.linear_x << " w=" << applied.angular_z << " lane=" << lane.center_x
            << "/" << lane.width << " cones=" << detection.cones.size()
            << " digit=" << digit.digit << " conf=" << digit.confidence
            << " locked=" << controller.lockedDigit();
@@ -269,8 +293,8 @@ int main(int argc, char** argv) {
             static int log_counter = 0;
             if (++log_counter % 3 == 0) {
                 log << std::fixed << std::setprecision(3) << now << ","
-                    << course::modeName(controller.mode()) << "," << cmd.linear_x << ","
-                    << cmd.angular_z << "," << lane.center_x << "," << lane.width << ","
+                    << course::modeName(controller.mode()) << "," << applied.linear_x << ","
+                    << applied.angular_z << "," << lane.center_x << "," << lane.width << ","
                     << detection.cones.size() << "," << lane.obstacle_id << ","
                     << digit.digit << "," << digit.confidence << ","
                     << controller.lockedDigit() << "\n";
@@ -280,7 +304,7 @@ int main(int argc, char** argv) {
         cv::Mat overlay;
         course::DebugInfo info;
         info.mode = controller.mode();
-        info.cmd = cmd;
+        info.cmd = applied;
         info.locked_digit = controller.lockedDigit();
         info.confidence = controller.lockedConfidence();
         info.detail = controller.detailText();

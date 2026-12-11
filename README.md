@@ -7,8 +7,9 @@
 > 本仓库是学生课程设计工程，不是老师的标准答案。`src/exp1`–`src/exp4` 是老师提供的实验基础代码，主功能在 `src/course_project`。
 
 - 仓库：<https://github.com/skylark2006/DIP-Course-Design>
-- 当前参数表：[docs/参数表.md](docs/参数表.md)（参数版本 v1，2026-12-10）
-- 最近更新：2026-12-10
+- 当前参数表：[docs/参数表.md](docs/参数表.md)（参数版本 v1，2026-12-11）
+- 实车远程调试：[docs/远程调试指南.md](docs/远程调试指南.md)
+- 最近更新：2026-12-11
 
 ---
 
@@ -80,6 +81,14 @@ rosrun course_project course_project_node \
 
 图像窗口按 `q` / `ESC` 退出；按 `s` 保存当前标注图 `course_snapshot.png`。程序退出时会发布零速度。
 
+也可以在小车桌面直接用一键脚本（一个窗口四个标签页，默认 Route 2、显示调试窗口）：
+
+```bash
+cd ~/DIP-Course-Design
+source /opt/ros/noetic/setup.bash
+bash start_car.sh
+```
+
 ---
 
 ## 3. 离线工具
@@ -132,6 +141,19 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 ```
 
 拖动 H/S/V 滑块，按 `s` 把当前阈值写入 `tools/hsv_tuned.yaml`，复制到 `config/course.yaml` 对应项。
+
+### 3.5 底盘方向符号测试
+
+实车第一次跑之前，先确认 `/cmd_vel` 的正方向：
+
+```bash
+source /opt/ros/noetic/setup.bash
+bash tools/test_cmd_vel.sh
+```
+
+- `+linear.x` 应前进；若后退，把 `config/course.yaml` 的 `cmd_linear_sign` 改成 `-1`。
+- `+angular.z` 应左转；若右转，把 `cmd_angular_sign` 改成 `-1`。
+- 改完只重启 `course_project_node`，不需要重新编译。
 
 ---
 
@@ -189,8 +211,11 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 │  ├─ 课设要求.md
 │  ├─ 课程设计实施方案.md
 │  ├─ 参数表.md                # ★ 当前参数总表
-│  └─ 现场调试清单.md
-├─ tools/                      # HSV 调参脚本
+│  ├─ 现场调试清单.md
+│  └─ 远程调试指南.md          # SSH / 实车桌面调试
+├─ tools/                      # HSV 调参、cmd_vel 方向测试
+├─ start_car.sh                # 实车一键启动
+├─ progress.md                 # 团队进度记录
 ├─ submission/                 # 报告/答辩视频占位（个人材料不进公开仓库）
 └─ README.md
 ```
@@ -208,6 +233,7 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 | 参数 | 当前值 | 说明 |
 | --- | --- | --- |
 | `route` | `2` | 蓝色 Route 2；绿色改 `1` |
+| `cmd_linear_sign` / `cmd_angular_sign` | `1` / `1` | 底盘方向符号；方向反了改 `-1` |
 | `process_width × process_height` | `640 × 480` | 处理分辨率，保持相机宽高比 |
 | `cone.h_min1`–`cone.h_max2` | `0–20` ∪ `165–180` | 橙红色 HSV 双区间 |
 | `cone.s_min` / `cone.v_min` | `120` / `55` | 饱和度/亮度下限 |
@@ -235,6 +261,7 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 
 ## 7. 现场调试顺序
 
+0. **底盘方向**：先跑 `tools/test_cmd_vel.sh`，确认 `+linear.x` 前进、`+angular.z` 左转；不对就改 `cmd_linear_sign` / `cmd_angular_sign`。
 1. **只感知**：车不动，推车沿赛道走，看锥桶框/车道中心是否稳定。
 2. **直道低速**：`cruise_speed=0.10`，只跑第一段直道。
 3. **绕第一个障碍**：确认从路线指定侧通过。
@@ -249,7 +276,7 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 
 ## 8. 当前状态与已知限制
 
-### 8.1 当前状态（2026-12-10）
+### 8.1 当前状态（2026-12-11）
 
 | 项目 | 状态 |
 | --- | --- |
@@ -258,14 +285,15 @@ python3 tools/hsv_tuner.py --video /path/to/track.mp4
 | WSL ROS Noetic 编译 | 通过（`catkin_make`） |
 | 数字 0/1/2 模板测试 | 通过，置信度约 0.94 / 0.92 / 0.92 |
 | 闭环仿真 | L 赛道、绕障、左转、横向车道、出赛道已跑通；跟踪段继续调 |
-| 真实小车 | **未验证**，当前参数为保守初值 |
+| 真实小车 | 已上电联调；启动后出现“倒着走”，正在确认底盘方向符号/相机朝向 |
 | 真实相机阈值 | 待现场用 `tools/hsv_tuner.py` 标定 |
 
 ### 8.2 最近更新
 
+- **2026-12-11**：新增 `cmd_linear_sign` / `cmd_angular_sign` 底盘方向符号配置；新增 `tools/test_cmd_vel.sh` 方向测试脚本；参数表同步。
+- **2026-12-11**：合并队友的 `start_car.sh`、`car.launch`、`docs/远程调试指南.md`、流程图和实验讲义。
 - **2026-12-10**：新增 `docs/参数表.md`（60+ 项，含单位/调参建议/预留项/修改记录）。
 - **2026-12-10**：`lane.side_deadband_ratio` 统一为 `0.02` 并接入代码；参数表与 yaml 对齐。
-- **2026-12-10**：README 增加仓库地址、完整参数表入口、当前状态和最近更新。
 - 更早：清理调试视频/截图约 33.8 MB；移除老师“实验五完成版”源码，仅保留 `exp1`–`exp4` 基础模板。
 
 ### 8.3 已知限制
