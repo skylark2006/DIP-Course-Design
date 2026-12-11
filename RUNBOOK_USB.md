@@ -1,8 +1,16 @@
 # USB 离线运行包说明
 
-> 版本：`usb-20261211`（2026-12-11）
+> 版本：`usb-20261212`（2026-12-12）
 > 对应仓库：<https://github.com/skylark2006/DIP-Course-Design>
-> 这个包是**运行包**，不是完整仓库：只包含 `course_project`、配置、模板、脚本和关键文档；不包含老师 `exp1`–`exp4`、报告、答辩视频、`build/`、`devel/`。
+>
+> 这一版提供两个包，步骤通用：
+>
+> | 文件 | 内容 | 适合 |
+> | --- | --- | --- |
+> | `DIP-Course-Design_usb_20261212.zip` | 精简运行包：`course_project`、配置、模板、脚本、关键文档 | 只跑课设主流程 |
+> | `DIP-Course-Design_full_20261212.zip` | 完整包：上面的全部 + 老师 `exp1`–`exp4` + `docs/` 里的实验讲义/流程图 + `progress.md` | 想测试完整仓库/全流程 |
+>
+> 两个包都不含报告、答辩视频、`build/`、`devel/`。完整包 `catkin_make` 会多编译老师实验包，第一次编译时间会长一点。
 
 ---
 
@@ -16,6 +24,8 @@
 
 如果这些没装好，先按老师实验环境配好；本包只负责课设节点。
 
+> 完整包里的老师实验代码（`exp1`–`exp4`）是参考/对照用；课设主流程仍然用 `course_project`。
+
 ---
 
 ## 1. 解压与编译
@@ -24,7 +34,7 @@
 
 ```bash
 cd ~
-unzip DIP-Course-Design_usb_20261211.zip
+unzip DIP-Course-Design_usb_20261212.zip      # 或 DIP-Course-Design_full_20261212.zip
 cd ~/DIP-Course-Design
 bash install_usb.sh
 ```
@@ -166,6 +176,23 @@ scp <用户名>@<小车IP>:~/debug.bag .
 
 ---
 
+## 5.1 全流程测试建议
+
+先按 [docs/现场调试清单.md](docs/现场调试清单.md) 做，顺序不要跳：
+
+0. 编译 + 预检 + 底盘方向测试；
+1. **只感知**：车不动，推车沿赛道走，看锥桶框/车道中心；
+2. **直道低速**：`cruise_speed=0.10`，只跑第一段；
+3. **绕第一个障碍**：确认路线指定侧；
+4. **过弯**：不碰转角锥桶，重新捕获横向车道；
+5. **出赛道 + 搜索**：自动停车/扫描，无手动切换；
+6. **数字跟踪**：0/1/2 分别测，前后左右移动，遮挡 2 s 恢复；
+7. **完整联跑**：连续 3 次，记录成功率/用时/失败原因。
+
+完整包里的老师实验代码（`exp1`–`exp4`）可以单独 `rosrun` 对照，但不要和课设主流程同时占用相机/底盘。
+
+---
+
 ## 6. 常见问题
 
 | 现象 | 先查什么 |
@@ -184,12 +211,19 @@ scp <用户名>@<小车IP>:~/debug.bag .
 
 ## 7. 版本与校验
 
-- 版本标签：`usb-20261211`
-- 对应分支：`release/usb-20261211`
+- 版本标签：`usb-20261212`
+- 对应分支：`release/usb-20261212`
 - 包内文件校验：
 
 ```bash
-sha256sum DIP-Course-Design_usb_20261211.zip
+sha256sum DIP-Course-Design_usb_20261212.zip
+sha256sum DIP-Course-Design_full_20261212.zip
+```
+
+完整 git 历史（可选）：
+
+```bash
+git clone DIP-Course-Design_usb_20261212.bundle DIP-Course-Design
 ```
 
 如果 U 盘传输后校验值变化，重新拷贝。

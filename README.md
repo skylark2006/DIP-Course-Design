@@ -316,24 +316,28 @@ bash tools/test_cmd_vel.sh
 现场不能上网时，用 `release/` 下的运行包，不依赖 GitHub：
 
 ```text
-release/DIP-Course-Design_usb_20261211.zip
-release/DIP-Course-Design_usb_20261211.bundle   # 可选：完整 git 历史
+release/DIP-Course-Design_usb_20261212.zip       # 精简运行包
+release/DIP-Course-Design_full_20261212.zip      # 完整包（含 exp1–exp4、讲义 PDF）
+release/DIP-Course-Design_usb_20261212.bundle    # 可选：完整 git 历史
 ```
 
-- zip 是运行包：`course_project` + 配置 + 模板 + 脚本 + 关键文档；不含老师实验代码、报告、`build/devel`。
+- 精简包：`course_project` + 配置 + 模板 + 脚本 + 关键文档。
+- 完整包：精简包 + 老师 `exp1`–`exp4` + `docs/` 讲义/流程图 + `progress.md`，适合测试全流程。
+- 两个 zip 都不含报告、`build/devel`。
 - 详细步骤见 [RUNBOOK_USB.md](RUNBOOK_USB.md)。
 - 一次性命令：
 
 ```bash
-unzip DIP-Course-Design_usb_20261211.zip -d ~/
+unzip DIP-Course-Design_usb_20261212.zip -d ~/
+# 或 unzip DIP-Course-Design_full_20261212.zip -d ~/
 cd ~/DIP-Course-Design
 bash install_usb.sh
 source devel/setup.bash
 bash tools/preflight.sh
 ```
 
-- 也可以把 `release/` 下的 `.bundle` 拷到 U 盘，在离线电脑上 `git clone DIP-Course-Design_usb_20261211.bundle`，得到完整仓库历史。
-- 版本标签：`usb-20261211`；分支：`release/usb-20261211`。
+- 也可以把 `release/` 下的 `.bundle` 拷到 U 盘，在离线电脑上 `git clone DIP-Course-Design_usb_20261212.bundle`，得到完整仓库历史。
+- 版本标签：`usb-20261212`；分支：`release/usb-20261212`。
 
 ---
 

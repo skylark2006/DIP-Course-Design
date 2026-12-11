@@ -1,25 +1,25 @@
-DIP-Course-Design USB package
-date: 2026-12-11
-tag: usb-20261211
-branch: release/usb-20261211
+DIP-Course-Design USB packages
+date: 2026-12-12
+tag: usb-20261212
+branch: release/usb-20261212
 repo: https://github.com/skylark2006/DIP-Course-Design
 
-Contents:
-- src/course_project (main package)
-- src/CMakeLists.txt (catkin toplevel)
-- config, launch, templates
-- start_car.sh, install_usb.sh
-- tools/hsv_tuner.py, tools/test_cmd_vel.sh, tools/preflight.sh
-- docs: parameter table, field checklist, remote debugging, requirements
-- RUNBOOK_USB.md
+Variants:
+- DIP-Course-Design_usb_20261212.zip
+  Lean run package: course_project + config + templates + scripts + key docs.
+- DIP-Course-Design_full_20261212.zip
+  Full package: everything in the lean package + teacher exp1-exp4 + docs PDFs
+  + flowchart + progress.md.
+- DIP-Course-Design_usb_20261212.bundle
+  Full git history for offline clone.
 
-Not included:
-- teacher exp1-exp4 reference packages
-- build/, devel/
+Not included in either zip:
 - course report, defense video, personal information
-- large PDFs and screenshots
+- build/, devel/, release/
 
 Build:
   bash install_usb.sh
 Run:
   bash start_car.sh
+Read:
+  RUNBOOK_USB.md
