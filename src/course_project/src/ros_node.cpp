@@ -15,6 +15,7 @@
 #include <nav_msgs/Odometry.h>
 #include <sensor_msgs/Image.h>
 #include <sensor_msgs/Imu.h>
+#include <std_msgs/Int16.h>
 #include <std_msgs/String.h>
 
 #include "course_project/cone_detector.h"
@@ -28,9 +29,27 @@
 
 namespace {
 
+struct VelocitySample {
+    geometry_msgs::Twist value;
+    ros::WallTime received;
+
+    void update(const geometry_msgs::Twist& msg) {
+        value = msg;
+        received = ros::WallTime::now();
+    }
+
+    void append(std::ostream& out, const char* label, const ros::WallTime& now) const {
+        out << " " << label << "=";
+        if (received.isZero()) out << "unseen";
+        else out << value.linear.x << "/" << value.angular.z
+                 << " age_s=" << (now - received).toSec();
+    }
+};
+
 class YawEstimator {
 public:
     void onImu(const sensor_msgs::Imu::ConstPtr& msg) {
+        std::lock_guard<std::mutex> lock(mutex_);
         double now = msg->header.stamp.toSec();
         double qx = msg->orientation.x;
         double qy = msg->orientation.y;
@@ -54,6 +73,7 @@ public:
     }
 
     course::ImuState state(double now) const {
+        std::lock_guard<std::mutex> lock(mutex_);
         course::ImuState s;
         s.valid = valid_ && (now - last_stamp_ < 1.0);
         s.has_orientation = has_orientation_;
@@ -64,6 +84,7 @@ public:
     }
 
 private:
+    mutable std::mutex mutex_;
     bool valid_ = false;
     bool has_orientation_ = false;
     double yaw_ = 0.0;
@@ -143,6 +164,7 @@ int main(int argc, char** argv) {
     cv::Mat latest_frame;
     bool new_frame = false;
     double last_frame_time = 0.0;
+    bool camera_received = false;
 
     ros::Subscriber camera_sub = nh.subscribe<sensor_msgs::Image>(
         cfg.camera_topic, 1,
@@ -154,6 +176,7 @@ int main(int argc, char** argv) {
                 latest_frame = cv_ptr->image.clone();
                 new_frame = true;
                 last_frame_time = ros::Time::now().toSec();
+                camera_received = !latest_frame.empty() || camera_received;
             } catch (const cv_bridge::Exception& e) {
                 ROS_WARN_THROTTLE(2.0, "cv_bridge: %s", e.what());
             }
@@ -166,11 +189,37 @@ int main(int argc, char** argv) {
 
     std::mutex odom_mutex;
     course::OdomState odom_state;
+    VelocitySample odom_velocity;
     ros::Subscriber odom_sub = nh.subscribe<nav_msgs::Odometry>(
         cfg.odom_topic, 10,
         [&](const nav_msgs::Odometry::ConstPtr& msg) {
             std::lock_guard<std::mutex> lock(odom_mutex);
             odom_state = odomFromMsg(msg);
+            odom_velocity.update(msg->twist.twist);
+        });
+
+    std::mutex chassis_mutex;
+    VelocitySample smoother_velocity, driver_echo;
+    ros::WallTime emergency_received;
+    int emergency_status = 0;
+    ros::Subscriber smoother_sub = nh.subscribe<geometry_msgs::Twist>(
+        "/smoother_cmd_vel", 1, [&](const geometry_msgs::Twist::ConstPtr& msg) {
+            std::lock_guard<std::mutex> lock(chassis_mutex);
+            smoother_velocity.update(*msg);
+        });
+    ros::Subscriber driver_sub = nh.subscribe<geometry_msgs::Twist>(
+        "/robot_cmd_vel", 1, [&](const geometry_msgs::Twist::ConstPtr& msg) {
+            std::lock_guard<std::mutex> lock(chassis_mutex);
+            driver_echo.update(*msg);
+        });
+    ros::Subscriber emergency_sub = nh.subscribe<std_msgs::Int16>(
+        "/emergencybt_status", 1, [&](const std_msgs::Int16::ConstPtr& msg) {
+            std::lock_guard<std::mutex> lock(chassis_mutex);
+            if (emergency_received.isZero() || emergency_status != msg->data) {
+                ROS_INFO("chassis emergency_status=%d", static_cast<int>(msg->data));
+            }
+            emergency_status = msg->data;
+            emergency_received = ros::WallTime::now();
         });
 
     std::ofstream log;
@@ -196,6 +245,29 @@ int main(int argc, char** argv) {
     spinner.start();
     ros::Rate rate(30.0);
     double last_t = ros::Time::now().toSec();
+    const double camera_wait_start = last_t;
+    bool first_frame = true;
+    bool camera_timed_out = false;
+    ros::WallTime last_diagnostic;
+
+    auto append_chassis = [&](std::ostream& diagnostic) {
+        {
+            std::lock_guard<std::mutex> lock(chassis_mutex);
+            const auto sampled_at = ros::WallTime::now();
+            smoother_velocity.append(diagnostic, "smoother", sampled_at);
+            driver_echo.append(diagnostic, "driver_echo", sampled_at);
+            diagnostic << " emergency=";
+            if (emergency_received.isZero()) diagnostic << "unseen";
+            else diagnostic << emergency_status
+                            << " age_s=" << (sampled_at - emergency_received).toSec();
+        }
+        {
+            std::lock_guard<std::mutex> lock(odom_mutex);
+            odom_velocity.append(diagnostic, "odom_twist", ros::WallTime::now());
+            if (!odom_velocity.received.isZero())
+                diagnostic << " odom_xy_m=" << odom_state.x << "/" << odom_state.y;
+        }
+    };
 
     ROS_INFO("course_project_node started. Press q/ESC in the image window to stop.");
 
@@ -205,25 +277,54 @@ int main(int argc, char** argv) {
 
         cv::Mat frame;
         bool have_frame = false;
+        bool camera_seen;
+        double frame_stamp;
         {
             std::lock_guard<std::mutex> lock(frame_mutex);
+            camera_seen = camera_received;
+            frame_stamp = last_frame_time;
             if (new_frame && !latest_frame.empty()) {
                 frame = latest_frame.clone();
                 new_frame = false;
                 have_frame = true;
             }
         }
+        const double frame_age = now - (camera_seen ? frame_stamp : camera_wait_start);
 
         if (!have_frame) {
-            if (now - last_frame_time > 1.0) {
+            if (now - frame_stamp > 1.0) {
                 geometry_msgs::Twist stop;
                 cmd_pub.publish(stop);
-                ROS_WARN_THROTTLE(2.0, "No camera frame for >1s; publishing zero velocity");
+                if (frame_age > 1.0) {
+                    camera_timed_out = true;
+                    ROS_WARN_THROTTLE(2.0,
+                        "camera %s age_s=%.2f mode=%s camera_publishers=%u cmd=0/0",
+                        first_frame ? "waiting_for_first_frame" : "frame_timeout",
+                        frame_age, course::modeName(controller.mode()), camera_sub.getNumPublishers());
+                    ROS_INFO_STREAM_THROTTLE(1.0, ([&]() {
+                        std::ostringstream diagnostic;
+                        diagnostic << "diag mode=" << course::modeName(controller.mode())
+                                   << " camera_missing=1 cmd=0/0"
+                                   << " cmd_subscribers=" << cmd_pub.getNumSubscribers();
+                        append_chassis(diagnostic);
+                        return diagnostic.str();
+                    })());
+                }
             }
             ros::spinOnce();
             rate.sleep();
             continue;
         }
+
+        if (first_frame) {
+            ROS_INFO("camera first_frame waited_s=%.2f source_size=%dx%d",
+                     now - camera_wait_start, frame.cols, frame.rows);
+            first_frame = false;
+        } else if (camera_timed_out) {
+            ROS_INFO("camera frame_recovered mode=%s processed_gap_s=%.2f",
+                     course::modeName(controller.mode()), now - last_t);
+        }
+        camera_timed_out = false;
 
         cv::resize(frame, frame, cv::Size(cfg.process_width, cfg.process_height));
         controller.setImageSize(frame.cols, frame.rows);
@@ -248,12 +349,40 @@ int main(int argc, char** argv) {
 
         double dt = now - last_t;
         last_t = now;
+        const course::Mode previous_mode = controller.mode();
         cmd = controller.update(detection.cones, lane, digit, imu, odom, now, dt);
 
         geometry_msgs::Twist twist;
         twist.linear.x = cmd.linear_x;
         twist.angular.z = cmd.angular_z;
         cmd_pub.publish(twist);
+
+        if (previous_mode != controller.mode()) {
+            ROS_INFO("mode %s cmd=%.3f/%.3f lane_valid=%d center=%.1f width=%.1f "
+                     "cones=%zu obstacle=%d orientation_valid=%d locked=%d",
+                     controller.transitionDetail().c_str(), cmd.linear_x, cmd.angular_z,
+                     lane.valid, lane.center_x, lane.width, detection.cones.size(),
+                     lane.obstacle_id, imu.valid && imu.has_orientation, controller.lockedDigit());
+        }
+
+        const ros::WallTime diagnostic_now = ros::WallTime::now();
+        if (last_diagnostic.isZero() || (diagnostic_now - last_diagnostic).toSec() >= 1.0) {
+            last_diagnostic = diagnostic_now;
+            std::ostringstream diagnostic;
+            diagnostic << std::fixed << std::setprecision(3)
+                       << "diag mode=" << course::modeName(controller.mode())
+                       << " cmd=" << cmd.linear_x << "/" << cmd.angular_z
+                       << " cmd_subscribers=" << cmd_pub.getNumSubscribers()
+                       << " lane_valid=" << lane.valid << " lane=" << lane.center_x << "/" << lane.width
+                       << " cones=" << detection.cones.size() << " obstacle=" << lane.obstacle_id;
+            if (lane.obstacle_id >= 0 &&
+                static_cast<size_t>(lane.obstacle_id) < detection.cones.size()) {
+                const auto& base = detection.cones[lane.obstacle_id].base;
+                diagnostic << " obstacle_xy_px=" << base.x << "/" << base.y;
+            }
+            append_chassis(diagnostic);
+            ROS_INFO_STREAM(diagnostic.str());
+        }
 
         std_msgs::String status;
         std::ostringstream ss;

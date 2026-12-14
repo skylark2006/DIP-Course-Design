@@ -61,10 +61,19 @@ void TrackController::reset() {
     stop_is_exit_ = false;
     status_ = "INIT";
     detail_.clear();
+    transition_detail_.clear();
     status_counter_ = 0;
 }
 
-void TrackController::enter(Mode m, double t) {
+void TrackController::enter(Mode m, double t, const char* reason,
+                            double measured, double threshold) {
+    std::ostringstream event;
+    event << modeName(mode_) << " -> " << modeName(m)
+          << " reason=" << reason << " measured=" << measured << " threshold=" << threshold
+          << " elapsed_s=" << t - mode_start_t_
+          << " travel_m=" << distanceSinceModeEntry(current_odom_)
+          << " travel_valid=" << (current_odom_.valid && mode_entry_odom_valid_);
+    transition_detail_ = event.str();
     mode_ = m;
     mode_start_t_ = t;
     mode_entry_odom_x_ = current_odom_.x;
@@ -257,7 +266,7 @@ Command TrackController::update(const std::vector<Cone>& cones,
     switch (mode_) {
         case Mode::INIT: {
             if (time_sec - mode_start_t_ < 0.25) return stopCommand();
-            enter(Mode::FOLLOW_1, time_sec);
+            enter(Mode::FOLLOW_1, time_sec, "init_elapsed_s", time_sec - mode_start_t_, 0.25);
             return followLane(lane, cfg_.control.slow_speed, time_sec, dt);
         }
 
@@ -269,7 +278,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
                     obstacle_seen_ = true;
                     obstacle_x_ = ob.base.x;
                     obstacle_y_ = ob.base.y;
-                    enter(Mode::PASS_1, time_sec);
+                    enter(Mode::PASS_1, time_sec, "obstacle_y_px", ob.base.y,
+                          H * cfg_.control.obstacle_trigger_y_ratio);
                     return steerTo(ob.base.x + pass1 * cfg_.control.obstacle_pass_offset_ratio *
                                                       std::max(lane.width, W * 0.18f),
                                    lane, cfg_.control.slow_speed, time_sec, dt, W);
@@ -292,7 +302,15 @@ Command TrackController::update(const std::vector<Cone>& cones,
             if (obstacle_y_ > H * cfg_.control.obstacle_passed_y_ratio ||
                 (obstacle_miss_count_ > 15 && travel > cfg_.control.min_pass_distance) ||
                 travel > cfg_.control.max_pass_distance) {
-                enter(Mode::APPROACH_TURN, time_sec);
+                if (obstacle_y_ > H * cfg_.control.obstacle_passed_y_ratio)
+                    enter(Mode::APPROACH_TURN, time_sec, "obstacle_passed_y_px", obstacle_y_,
+                          H * cfg_.control.obstacle_passed_y_ratio);
+                else if (obstacle_miss_count_ > 15 && travel > cfg_.control.min_pass_distance)
+                    enter(Mode::APPROACH_TURN, time_sec, "obstacle_missing_frames",
+                          obstacle_miss_count_, 15);
+                else
+                    enter(Mode::APPROACH_TURN, time_sec, "pass_distance_limit_m",
+                          travel, cfg_.control.max_pass_distance);
                 return followLane(lane, cfg_.control.slow_speed, time_sec, dt);
             }
 
@@ -324,7 +342,12 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
                 if (c.base.y > H * cfg_.control.corner_turn_y_ratio ||
                     travel > cfg_.control.max_approach_distance) {
-                    enter(Mode::TURN_LEFT, time_sec);
+                    if (c.base.y > H * cfg_.control.corner_turn_y_ratio)
+                        enter(Mode::TURN_LEFT, time_sec, "corner_y_px", c.base.y,
+                              H * cfg_.control.corner_turn_y_ratio);
+                    else
+                        enter(Mode::TURN_LEFT, time_sec, "approach_distance_limit_m",
+                              travel, cfg_.control.max_approach_distance);
                     turn_entry_odom_x_ = odom.x;
                     turn_entry_odom_y_ = odom.y;
                     Command cmd;
@@ -344,7 +367,11 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
             if ((elapsed > 3.0 && no_cone_count_ > 20 && travel > 1.5) ||
                 travel > cfg_.control.max_approach_distance) {
-                enter(Mode::TURN_LEFT, time_sec);
+                if (elapsed > 3.0 && no_cone_count_ > 20 && travel > 1.5)
+                    enter(Mode::TURN_LEFT, time_sec, "corner_missing_frames", no_cone_count_, 20);
+                else
+                    enter(Mode::TURN_LEFT, time_sec, "approach_distance_limit_m",
+                          travel, cfg_.control.max_approach_distance);
                 turn_entry_odom_x_ = odom.x;
                 turn_entry_odom_y_ = odom.y;
                 Command cmd;
@@ -371,19 +398,30 @@ Command TrackController::update(const std::vector<Cone>& cones,
             if (vision_ok) ++turn_align_count_;
             else turn_align_count_ = 0;
 
-            bool done = false;
+            const char* reason = nullptr;
+            double measured = turn_align_count_;
+            double threshold = 6;
             if (imu.valid && imu.has_orientation) {
-                if (delta_deg >= cfg_.control.turn_angle_deg) done = true;
-                else if (elapsed > cfg_.control.turn_timeout) done = true;
-                else if (elapsed > 1.2 && delta_deg > 35.0 &&
-                         turn_align_count_ >= 6) done = true;
+                if (delta_deg >= cfg_.control.turn_angle_deg) {
+                    reason = "turn_angle_deg";
+                    measured = delta_deg;
+                    threshold = cfg_.control.turn_angle_deg;
+                } else if (elapsed > cfg_.control.turn_timeout) {
+                    reason = "turn_timeout_s";
+                    measured = elapsed;
+                    threshold = cfg_.control.turn_timeout;
+                } else if (elapsed > 1.2 && delta_deg > 35.0 &&
+                           turn_align_count_ >= 6) reason = "turn_aligned_frames";
             } else {
-                if (elapsed > cfg_.control.turn_timeout * 0.72) done = true;
-                else if (elapsed > 1.8 && turn_align_count_ >= 6) done = true;
+                if (elapsed > cfg_.control.turn_timeout * 0.72) {
+                    reason = "turn_no_orientation_timeout_s";
+                    measured = elapsed;
+                    threshold = cfg_.control.turn_timeout * 0.72;
+                } else if (elapsed > 1.8 && turn_align_count_ >= 6) reason = "turn_aligned_frames";
             }
 
-            if (done) {
-                enter(Mode::FOLLOW_2, time_sec);
+            if (reason) {
+                enter(Mode::FOLLOW_2, time_sec, reason, measured, threshold);
                 no_cone_count_ = 0;
                 return followLane(lane, cfg_.control.slow_speed, time_sec, dt);
             }
@@ -424,7 +462,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 no_cone_count_ >= cfg_.control.exit_no_cone_frames &&
                 clear_enough && (!odom.valid || travel > 1.20)) {
                 stop_is_exit_ = true;
-                enter(Mode::STOP, time_sec);
+                enter(Mode::STOP, time_sec, odom.valid ? "exit_clear_m" : "exit_clear_s",
+                      odom.valid ? clear_dist : clear_time, odom.valid ? cfg_.control.exit_extra_distance : 1.0);
                 return stopCommand();
             }
             return followLane(lane, cfg_.control.cruise_speed, time_sec, dt);
@@ -432,7 +471,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
         case Mode::STOP: {
             if (stop_is_exit_ && time_sec - mode_start_t_ > cfg_.control.stop_hold_time) {
-                enter(Mode::SEARCH, time_sec);
+                enter(Mode::SEARCH, time_sec, "stop_hold_s", time_sec - mode_start_t_,
+                      cfg_.control.stop_hold_time);
                 return stopCommand();
             }
             return stopCommand();
@@ -442,7 +482,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
             updateDigitVote(digit);
             if (digitLocked() && digit.found) {
                 last_search_dir_ = search_dir_;
-                enter(Mode::TRACK, time_sec);
+                enter(Mode::TRACK, time_sec, "digit_locked_confidence", locked_conf_,
+                      cfg_.digit.min_confidence);
                 Command cmd;
                 cmd.linear_x = 0.0;
                 cmd.angular_z = 0.0;
@@ -453,7 +494,7 @@ Command TrackController::update(const std::vector<Cone>& cones,
             double elapsed = time_sec - mode_start_t_;
             if (elapsed > cfg_.control.search_timeout) {
                 stop_is_exit_ = false;
-                enter(Mode::STOP, time_sec);
+                enter(Mode::STOP, time_sec, "search_timeout_s", elapsed, cfg_.control.search_timeout);
                 return stopCommand();
             }
             if (time_sec - search_switch_t_ > cfg_.control.search_switch_time) {
@@ -476,7 +517,7 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
                 if (lost > cfg_.track.lost_search_time) {
                     last_search_dir_ = (last_digit_error_ >= 0.f) ? -1 : 1;
-                    enter(Mode::SEARCH, time_sec);
+                    enter(Mode::SEARCH, time_sec, "digit_lost_s", lost, cfg_.track.lost_search_time);
                     return stopCommand();
                 }
                 // Keep turning toward the side where the target disappeared.

@@ -34,9 +34,11 @@ public:
     int lockedDigit() const { return locked_digit_; }
     float lockedConfidence() const { return locked_conf_; }
     bool digitLocked() const { return locked_digit_ >= 0; }
+    const std::string& transitionDetail() const { return transition_detail_; }
 
 private:
-    void enter(Mode m, double t);
+    void enter(Mode m, double t, const char* reason,
+               double measured, double threshold);
     Command followLane(const LaneObservation& lane, double speed, double t, double dt);
     Command steerTo(float target_x, const LaneObservation& lane, double speed,
                     double t, double dt, int image_width);
@@ -106,6 +108,7 @@ private:
 
     std::string status_;
     std::string detail_;
+    std::string transition_detail_;
     int status_counter_ = 0;
 };
 
