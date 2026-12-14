@@ -216,7 +216,7 @@ bash tools/test_cmd_vel.sh
 | `APPROACH_TURN` | 找转角障碍，向指定一侧偏移 |
 | `TURN_LEFT` | 低速左转，IMU 航向闭环到约 90° |
 | `FOLLOW_2` | 横向车道居中 |
-| `STOP` | 出赛道/异常停车（出赛道停 0.8 s） |
+| `STOP` | 出赛道/异常停车（出赛道停 0.5 s） |
 | `SEARCH` | 原地扫描数字纸张 |
 | `TRACK` | 跟随数字纸张（左右 + 前后） |
 

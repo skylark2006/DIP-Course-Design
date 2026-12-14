@@ -93,7 +93,7 @@ control.exit_min_time: 3.0
 control.exit_no_cone_frames: 25
 control.exit_y_ratio: 0.95
 control.exit_extra_distance: 1.0
-control.stop_hold_time: 0.8
+control.stop_hold_time: 0.5
 
 control.search_rate: 0.35
 control.search_switch_time: 4.0
