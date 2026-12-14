@@ -9,6 +9,9 @@ namespace course {
 
 namespace {
 const double kPi = 3.14159265358979323846;
+constexpr double kRoute2Follow1GuardSec = 3.0;
+constexpr int kRoute2PassFrames = 3;
+constexpr double kRoute2OpenLoopTurnDeg = 60.0;
 
 int passSignFirst(int route) {
     // Route 2 (blue): first obstacle on the right, corner obstacle on the left.
@@ -34,6 +37,7 @@ void TrackController::reset() {
     filtered_error_ = 0.f;
     obstacle_seen_ = false;
     obstacle_miss_count_ = 0;
+    obstacle_passed_count_ = 0;
     obstacle_x_ = 0.f;
     obstacle_y_ = 0.f;
     corner_seen_ = false;
@@ -83,6 +87,7 @@ void TrackController::enter(Mode m, double t, const char* reason,
     switch (m) {
         case Mode::PASS_1:
             obstacle_miss_count_ = 0;
+            obstacle_passed_count_ = 0;
             break;
         case Mode::TURN_LEFT:
             turn_yaw_initialized_ = false;
@@ -246,6 +251,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
     const int W = image_width_;
     const int H = image_height_;
+    const bool route2 = cfg_.route == 2;
+    const bool heading_valid = imu.valid && imu.has_orientation;
     const float pass1 = static_cast<float>(passSignFirst(cfg_.route));
     const float pass2 = -pass1;
     bool ahead = conesAhead(cones, static_cast<float>(cfg_.control.exit_y_ratio), H);
@@ -271,7 +278,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
         }
 
         case Mode::FOLLOW_1: {
-            if (lane.obstacle_id >= 0 &&
+            const bool can_enter_pass = !route2 || time_sec - mode_start_t_ >= kRoute2Follow1GuardSec;
+            if (can_enter_pass && lane.obstacle_id >= 0 &&
                 lane.obstacle_id < static_cast<int>(cones.size())) {
                 const Cone& ob = cones[lane.obstacle_id];
                 if (ob.base.y > H * cfg_.control.obstacle_trigger_y_ratio) {
@@ -290,7 +298,8 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
         case Mode::PASS_1: {
             int id = lane.obstacle_id;
-            if (id >= 0 && id < static_cast<int>(cones.size())) {
+            const bool obstacle_detected = id >= 0 && id < static_cast<int>(cones.size());
+            if (obstacle_detected) {
                 obstacle_x_ = cones[id].base.x;
                 obstacle_y_ = cones[id].base.y;
                 obstacle_miss_count_ = 0;
@@ -298,13 +307,23 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 ++obstacle_miss_count_;
             }
 
+            const double passed_y_px = H * cfg_.control.obstacle_passed_y_ratio;
+            bool passed = obstacle_y_ > passed_y_px;
+            if (route2) {
+                obstacle_passed_count_ = obstacle_detected && passed ? obstacle_passed_count_ + 1 : 0;
+                passed = obstacle_passed_count_ >= kRoute2PassFrames;
+            }
+
             double travel = distanceSinceModeEntry(odom);
-            if (obstacle_y_ > H * cfg_.control.obstacle_passed_y_ratio ||
+            if (passed ||
                 (obstacle_miss_count_ > 15 && travel > cfg_.control.min_pass_distance) ||
                 travel > cfg_.control.max_pass_distance) {
-                if (obstacle_y_ > H * cfg_.control.obstacle_passed_y_ratio)
+                if (passed && route2)
+                    enter(Mode::APPROACH_TURN, time_sec, "obstacle_passed_frames",
+                          obstacle_passed_count_, kRoute2PassFrames);
+                else if (passed)
                     enter(Mode::APPROACH_TURN, time_sec, "obstacle_passed_y_px", obstacle_y_,
-                          H * cfg_.control.obstacle_passed_y_ratio);
+                          passed_y_px);
                 else if (obstacle_miss_count_ > 15 && travel > cfg_.control.min_pass_distance)
                     enter(Mode::APPROACH_TURN, time_sec, "obstacle_missing_frames",
                           obstacle_miss_count_, 15);
@@ -348,6 +367,10 @@ Command TrackController::update(const std::vector<Cone>& cones,
                     else
                         enter(Mode::TURN_LEFT, time_sec, "approach_distance_limit_m",
                               travel, cfg_.control.max_approach_distance);
+                    if (route2 && heading_valid) {
+                        turn_start_yaw_ = imu.yaw;
+                        turn_yaw_initialized_ = true;
+                    }
                     turn_entry_odom_x_ = odom.x;
                     turn_entry_odom_y_ = odom.y;
                     Command cmd;
@@ -372,6 +395,10 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 else
                     enter(Mode::TURN_LEFT, time_sec, "approach_distance_limit_m",
                           travel, cfg_.control.max_approach_distance);
+                if (route2 && heading_valid) {
+                    turn_start_yaw_ = imu.yaw;
+                    turn_yaw_initialized_ = true;
+                }
                 turn_entry_odom_x_ = odom.x;
                 turn_entry_odom_y_ = odom.y;
                 Command cmd;
@@ -384,6 +411,40 @@ Command TrackController::update(const std::vector<Cone>& cones,
         }
 
         case Mode::TURN_LEFT: {
+            if (route2) {
+                const double elapsed = time_sec - mode_start_t_;
+                if (heading_valid) {
+                    if (!turn_yaw_initialized_) {
+                        turn_start_yaw_ = imu.yaw;
+                        turn_yaw_initialized_ = true;
+                    }
+                    const double delta_deg = std::fabs(angleDiff(imu.yaw, turn_start_yaw_)) *
+                                             180.0 / kPi;
+                    if (delta_deg >= cfg_.control.turn_angle_deg) {
+                        enter(Mode::FOLLOW_2, time_sec, "turn_angle_deg",
+                              delta_deg, cfg_.control.turn_angle_deg);
+                    } else if (elapsed > cfg_.control.turn_timeout) {
+                        enter(Mode::FOLLOW_2, time_sec, "turn_timeout_s",
+                              elapsed, cfg_.control.turn_timeout);
+                    }
+                } else {
+                    // This is the commanded angle, not a measured heading change.
+                    const double commanded_deg = elapsed * cfg_.control.turn_rate * 180.0 / kPi;
+                    if (commanded_deg >= kRoute2OpenLoopTurnDeg) {
+                        enter(Mode::FOLLOW_2, time_sec, "turn_open_loop_command_deg",
+                              commanded_deg, kRoute2OpenLoopTurnDeg);
+                    }
+                }
+                if (mode_ == Mode::FOLLOW_2)
+                    return followLane(lane, cfg_.control.slow_speed, time_sec, dt);
+
+                Command cmd;
+                cmd.linear_x = cfg_.control.turn_speed;
+                cmd.angular_z = cfg_.control.turn_rate;
+                last_cmd_ = cmd;
+                return cmd;
+            }
+
             if (!turn_yaw_initialized_) {
                 turn_start_yaw_ = imu.yaw;
                 turn_start_t_ = time_sec;

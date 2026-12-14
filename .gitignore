@@ -28,3 +28,4 @@ tools/test_images/
 .DS_Store
 Thumbs.db
 .vscode/
+.pictures/

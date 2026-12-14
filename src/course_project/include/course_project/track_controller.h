@@ -70,6 +70,7 @@ private:
     // first obstacle
     bool obstacle_seen_ = false;
     int obstacle_miss_count_ = 0;
+    int obstacle_passed_count_ = 0;
     float obstacle_x_ = 0.f;
     float obstacle_y_ = 0.f;
 
