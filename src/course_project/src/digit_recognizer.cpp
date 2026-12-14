@@ -389,6 +389,25 @@ DigitRecognizer::Features DigitRecognizer::computeFeatures(const cv::Mat& binary
     f.top_density = static_cast<float>(top) / nz;
     f.mid_density = static_cast<float>(mid) / nz;
 
+    // Longest horizontal white run in the top 20% / middle of the glyph.
+    // A printed "1" has a narrow flag/stem (top_span ~0.6–0.7); a "2" has a
+    // wide curved top (top_span ~0.9).
+    int top_span_y = std::max(2, static_cast<int>(b.height * 0.20f));
+    int top_max_run = 0;
+    for (int y = 0; y < top_span_y; ++y) {
+        const uchar* row = crop.ptr<uchar>(y);
+        int run = 0;
+        for (int x = 0; x < b.width; ++x) {
+            if (row[x]) {
+                ++run;
+                if (run > top_max_run) top_max_run = run;
+            } else {
+                run = 0;
+            }
+        }
+    }
+    f.top_span = static_cast<float>(top_max_run) / std::max(1, b.width);
+
     // Longest horizontal white run in the bottom 15% of the glyph, divided by
     // the glyph width. A "2" has a full-width bottom bar (~1.0); a "1" has a
     // narrow stem (<0.5); a "0" has two narrow vertical strokes.
@@ -456,8 +475,14 @@ int DigitRecognizer::classify(const Features& f, const cv::Mat& normalized,
     if (f.holes >= 1 && f.aspect > 0.30f) {
         rule_d = 0;
         rule_conf = 0.94f;
+    } else if (f.holes == 0 && f.bottom_span > 0.55f && f.top_span < 0.78f &&
+               f.aspect < 0.78f) {
+        // Printed "1" has a bottom bar too, but its top is a narrow flag/stem,
+        // not the wide curved top of a "2".
+        rule_d = 1;
+        rule_conf = 0.88f;
     } else if (f.holes == 0 && f.bottom_span > 0.55f) {
-        // A full-width bottom bar is the signature of "2".
+        // A full-width bottom bar plus a wide top is the signature of "2".
         rule_d = 2;
         rule_conf = 0.90f;
     } else if (f.aspect < 0.55f && f.bottom_span < 0.50f) {
@@ -470,9 +495,9 @@ int DigitRecognizer::classify(const Features& f, const cv::Mat& normalized,
     }
 
     if (std::getenv("COURSE_DEBUG_FEATURES")) {
-        std::printf("feat w=%d h=%d asp=%.2f fill=%.2f holes=%d bdens=%.2f bspan=%.2f sym=%.2f\n",
+        std::printf("feat w=%d h=%d asp=%.2f fill=%.2f holes=%d bdens=%.2f bspan=%.2f tspan=%.2f sym=%.2f\n",
                     f.width, f.height, f.aspect, f.fill, f.holes, f.bottom_density,
-                    f.bottom_span, f.symmetry);
+                    f.bottom_span, f.top_span, f.symmetry);
     }
 
     int out_d = -1;

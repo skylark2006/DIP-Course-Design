@@ -28,6 +28,7 @@ private:
         int holes = 0;
         float bottom_density = 0.f;
         float bottom_span = 0.f;
+        float top_span = 0.f;
         float top_density = 0.f;
         float mid_density = 0.f;
         float symmetry = 0.f;
