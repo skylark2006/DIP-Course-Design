@@ -87,6 +87,10 @@ struct TrackParams {
     double max_fwd = 0.22;
     double max_back = 0.12;
     double deadband_x = 0.02;
+    // If the paper moves sideways, drive an arc toward it instead of only
+    // rotating in place.
+    double chase_trigger_x = 0.06;
+    double chase_speed = 0.09;
     double lost_stop_time = 0.50;
     double lost_search_time = 3.0;
 };
