@@ -19,7 +19,11 @@
 ## 0. 前提（包不会自动安装这些）
 
 - Ubuntu 20.04 + ROS Noetic。
-- dashgo 底盘驱动：`dashgo_driver`。
+- dashgo 底盘驱动：`dashgo_driver`，本实验室路径为
+  `/home/eaibot/dashgo_ws/src/dashgo/dashgo_driver`。
+  - 工作空间根：`/home/eaibot/dashgo_ws`
+  - 启动前 source：`source /home/eaibot/dashgo_ws/devel/setup.bash`
+  - `start_car.sh` 会自动尝试 source；手动启动时必须自己 source。
 - RealSense 驱动：`realsense2_camera`。
 - 相机话题 `/camera/color/image_raw`。
 - 小车桌面能打开 `gnome-terminal`（`start_car.sh` 用）。
@@ -131,6 +135,13 @@ bash start_car.sh
 3. `realsense2_camera rs_rgbd.launch`
 4. `auto_logger.py`（自动日志）
 5. `course_project course.launch route:=2 show_gui:=true`
+
+> 底盘驱动不在课设包里，路径是 `/home/eaibot/dashgo_ws`。  
+> `start_car.sh` 会自动 source；手动启动时先：
+> ```bash
+> source /home/eaibot/dashgo_ws/devel/setup.bash
+> rospack find dashgo_driver
+> ```
 
 默认蓝色 Route 2。要跑绿色 Route 1：
 

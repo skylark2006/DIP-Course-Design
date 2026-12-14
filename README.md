@@ -25,6 +25,20 @@
 
 默认处理分辨率 640×480。如果相机是 16:9，把 `config/course.yaml` 里的 `process_width/process_height` 改成 640×360，保持原始宽高比。
 
+底盘驱动不在课设包里，本实验室路径：
+
+```text
+/home/eaibot/dashgo_ws/src/dashgo/dashgo_driver
+```
+
+手动启动底盘前先：
+
+```bash
+source /home/eaibot/dashgo_ws/devel/setup.bash
+rospack find dashgo_driver
+roslaunch dashgo_driver driver_imu.launch
+```
+
 ---
 
 ## 2. 快速开始
@@ -59,7 +73,8 @@ source devel/setup.bash
 开 3 个终端：
 
 ```bash
-# A：底盘
+# A：底盘（驱动在 ~/dashgo_ws，需要先 source）
+source /home/eaibot/dashgo_ws/devel/setup.bash
 roslaunch dashgo_driver driver_imu.launch
 
 # B：RealSense
