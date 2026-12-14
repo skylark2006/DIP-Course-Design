@@ -11,7 +11,33 @@ namespace {
 const double kPi = 3.14159265358979323846;
 constexpr double kRoute2Follow1GuardSec = 3.0;
 constexpr int kRoute2PassFrames = 3;
-constexpr double kRoute2OpenLoopTurnDeg = 60.0;
+constexpr double kRoute2OpenLoopTurnDeg = 45.0;
+constexpr double kRoute2Follow2GuardSec = 5.0;
+constexpr double kRoute2Follow2TimeoutSec = 15.0;
+constexpr int kRoute2SecondTurnConfirmFrames = 3;
+constexpr int kRoute2SecondTurnMinCones = 3;
+constexpr double kRoute2SecondTurnMinYRatio = 0.87;
+constexpr double kRoute2SecondTurnRowToleranceRatio = 0.05;
+constexpr double kRoute2SecondTurnDeg = 90.0;
+constexpr double kRoute2FinalStraightSec = 2.0;
+
+int countNearRowCones(const std::vector<Cone>& cones, int height) {
+    const double min_y = height * kRoute2SecondTurnMinYRatio;
+    const double tolerance = height * kRoute2SecondTurnRowToleranceRatio;
+    std::vector<float> bottom_positions;
+    for (const Cone& cone : cones) {
+        if (cone.base.y >= min_y) bottom_positions.push_back(cone.base.y);
+    }
+    std::sort(bottom_positions.begin(), bottom_positions.end());
+
+    int max_count = 0;
+    size_t first = 0;
+    for (size_t last = 0; last < bottom_positions.size(); ++last) {
+        while (bottom_positions[last] - bottom_positions[first] > tolerance) ++first;
+        max_count = std::max(max_count, static_cast<int>(last - first + 1));
+    }
+    return max_count;
+}
 
 int passSignFirst(int route) {
     // Route 2 (blue): first obstacle on the right, corner obstacle on the left.
@@ -47,6 +73,7 @@ void TrackController::reset() {
     turn_align_count_ = 0;
     turn_entry_odom_x_ = 0.0;
     turn_entry_odom_y_ = 0.0;
+    second_turn_row_frames_ = 0;
     no_cone_count_ = 0;
     no_cone_started_ = false;
     no_cone_start_x_ = 0.0;
@@ -97,6 +124,7 @@ void TrackController::enter(Mode m, double t, const char* reason,
             no_cone_count_ = 0;
             break;
         case Mode::FOLLOW_2:
+            second_turn_row_frames_ = 0;
             no_cone_count_ = 0;
             no_cone_started_ = false;
             break;
@@ -495,6 +523,33 @@ Command TrackController::update(const std::vector<Cone>& cones,
         }
 
         case Mode::FOLLOW_2: {
+            const double elapsed = time_sec - mode_start_t_;
+            if (route2) {
+                if (elapsed < kRoute2Follow2GuardSec)
+                    return followLane(lane, cfg_.control.cruise_speed, time_sec, dt);
+
+                const int row_count = countNearRowCones(cones, H);
+                if (row_count >= kRoute2SecondTurnMinCones)
+                    ++second_turn_row_frames_;
+                else
+                    second_turn_row_frames_ = 0;
+                const bool row_confirmed = second_turn_row_frames_ >= kRoute2SecondTurnConfirmFrames;
+                if (row_confirmed || elapsed >= kRoute2Follow2TimeoutSec) {
+                    if (row_confirmed) {
+                        enter(Mode::TURN_LEFT_2, time_sec, "second_turn_cone_row_frames",
+                              second_turn_row_frames_, kRoute2SecondTurnConfirmFrames);
+                    } else {
+                        enter(Mode::TURN_LEFT_2, time_sec, "follow_2_timeout_s",
+                              elapsed, kRoute2Follow2TimeoutSec);
+                    }
+                    Command cmd;
+                    cmd.linear_x = cfg_.control.turn_speed;
+                    cmd.angular_z = cfg_.control.turn_rate;
+                    last_cmd_ = cmd;
+                    return cmd;
+                }
+            }
+
             if (!ahead) {
                 if (!no_cone_started_) {
                     no_cone_started_ = true;
@@ -508,7 +563,6 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 no_cone_started_ = false;
             }
 
-            double elapsed = time_sec - mode_start_t_;
             double travel = distanceSinceModeEntry(odom);
             double clear_dist = 0.0;
             if (no_cone_started_ && odom.valid) {
@@ -528,6 +582,35 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 return stopCommand();
             }
             return followLane(lane, cfg_.control.cruise_speed, time_sec, dt);
+        }
+
+        case Mode::TURN_LEFT_2: {
+            const double elapsed = time_sec - mode_start_t_;
+            const double commanded_deg = elapsed * cfg_.control.turn_rate * 180.0 / kPi;
+            Command cmd;
+            if (commanded_deg >= kRoute2SecondTurnDeg) {
+                enter(Mode::FOLLOW_3, time_sec, "second_turn_open_loop_command_deg",
+                      commanded_deg, kRoute2SecondTurnDeg);
+                cmd.linear_x = cfg_.control.slow_speed;
+            } else {
+                cmd.linear_x = cfg_.control.turn_speed;
+                cmd.angular_z = cfg_.control.turn_rate;
+            }
+            last_cmd_ = cmd;
+            return cmd;
+        }
+
+        case Mode::FOLLOW_3: {
+            const double elapsed = time_sec - mode_start_t_;
+            if (elapsed >= kRoute2FinalStraightSec) {
+                stop_is_exit_ = true;
+                enter(Mode::STOP, time_sec, "follow_3_elapsed_s", elapsed, kRoute2FinalStraightSec);
+                return stopCommand();
+            }
+            Command cmd;
+            cmd.linear_x = cfg_.control.slow_speed;
+            last_cmd_ = cmd;
+            return cmd;
         }
 
         case Mode::STOP: {

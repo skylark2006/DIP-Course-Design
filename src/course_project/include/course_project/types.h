@@ -39,7 +39,9 @@ enum class Mode {
     FOLLOW_2,
     SEARCH,
     TRACK,
-    STOP
+    STOP,
+    TURN_LEFT_2,
+    FOLLOW_3
 };
 
 const char* modeName(Mode m);

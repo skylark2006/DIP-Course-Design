@@ -87,6 +87,7 @@ private:
     bool stop_is_exit_ = false;
 
     // follow 2 / exit
+    int second_turn_row_frames_ = 0;
     int no_cone_count_ = 0;
     bool no_cone_started_ = false;
     double no_cone_start_x_ = 0.0;

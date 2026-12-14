@@ -10,6 +10,8 @@ const char* modeName(Mode m) {
         case Mode::APPROACH_TURN: return "APPROACH_TURN";
         case Mode::TURN_LEFT: return "TURN_LEFT";
         case Mode::FOLLOW_2: return "FOLLOW_2";
+        case Mode::TURN_LEFT_2: return "TURN_LEFT_2";
+        case Mode::FOLLOW_3: return "FOLLOW_3";
         case Mode::SEARCH: return "SEARCH";
         case Mode::TRACK: return "TRACK";
         case Mode::STOP: return "STOP";
