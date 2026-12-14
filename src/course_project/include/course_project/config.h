@@ -73,6 +73,8 @@ struct ControlParams {
     double search_rate = 0.35;
     double search_switch_time = 4.0;
     double search_timeout = 30.0;
+    // If false, SEARCH holds still and waits for the paper in front.
+    bool search_rotate = false;
     int digit_lock_frames = 5;
 };
 

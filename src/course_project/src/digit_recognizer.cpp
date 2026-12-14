@@ -346,7 +346,8 @@ bool DigitRecognizer::findDigitDirect(const cv::Mat& bgr, cv::Mat& binary, cv::R
     cv::Mat bin;
     cv::threshold(gray, bin, 105, 255, cv::THRESH_BINARY_INV);
     binary = bin(best_box).clone();
-    size_norm = (best_box.height / static_cast<float>(H)) / 0.65f;
+    // Direct digit: use the glyph height itself as the distance proxy.
+    size_norm = best_box.height / static_cast<float>(H);
     return true;
 }
 
@@ -594,6 +595,30 @@ DigitObservation DigitRecognizer::detect(const cv::Mat& bgr) {
     const int W = bgr.cols;
     const int H = bgr.rows;
 
+    // The target is usually held close to the camera. Try the large dark
+    // digit itself first: this avoids a false "paper" quad on the bright wall
+    // or a paper edge stealing the detection.
+    cv::Mat bin;
+    cv::Rect box;
+    float size_norm = 0.f;
+    if (findDigitDirect(bgr, bin, box, size_norm)) {
+        Features f = computeFeatures(bin, cv::Rect(0, 0, bin.cols, bin.rows));
+        cv::Mat normalized = normalizeDigit(bin, cv::Rect(0, 0, bin.cols, bin.rows));
+        float conf = 0.f;
+        int d = classify(f, normalized, &conf);
+        if (d >= 0) {
+            obs.found = true;
+            obs.digit = d;
+            obs.confidence = conf;
+            obs.box = cv::Rect2f(static_cast<float>(box.x), static_cast<float>(box.y),
+                                 static_cast<float>(box.width), static_cast<float>(box.height));
+            obs.center = cv::Point2f(box.x + box.width * 0.5f, box.y + box.height * 0.5f);
+            obs.size_norm = size_norm;
+            obs.binary = normalized;
+            return obs;
+        }
+    }
+
     cv::Mat paper;
     cv::Rect paper_box;
     if (findPaper(bgr, paper, paper_box)) {
@@ -623,9 +648,6 @@ DigitObservation DigitRecognizer::detect(const cv::Mat& bgr) {
         }
     }
 
-    cv::Mat bin;
-    cv::Rect box;
-    float size_norm = 0.f;
     if (findDigitDirect(bgr, bin, box, size_norm)) {
         Features f = computeFeatures(bin, cv::Rect(0, 0, bin.cols, bin.rows));
         cv::Mat normalized = normalizeDigit(bin, cv::Rect(0, 0, bin.cols, bin.rows));

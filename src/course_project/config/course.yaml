@@ -95,6 +95,9 @@ control.exit_y_ratio: 0.95
 control.exit_extra_distance: 1.0
 control.stop_hold_time: 0.5
 
+# 目标纸举在正前方时不需要转：SEARCH 原地等待识别。
+# 需要 360° 扫描时改成 true。
+control.search_rotate: false
 control.search_rate: 0.35
 control.search_switch_time: 4.0
 control.search_timeout: 30.0

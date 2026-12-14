@@ -169,6 +169,7 @@ bool Config::load(const std::string& path, std::string* error) {
     getd("control.search_rate", control.search_rate);
     getd("control.search_switch_time", control.search_switch_time);
     getd("control.search_timeout", control.search_timeout);
+    getb("control.search_rotate", control.search_rotate);
     geti("control.digit_lock_frames", control.digit_lock_frames);
 
     getd("track.target_size", track.target_size);

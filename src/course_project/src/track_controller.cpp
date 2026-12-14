@@ -456,14 +456,17 @@ Command TrackController::update(const std::vector<Cone>& cones,
                 enter(Mode::STOP, time_sec);
                 return stopCommand();
             }
-            if (time_sec - search_switch_t_ > cfg_.control.search_switch_time) {
-                search_dir_ = -search_dir_;
-                search_switch_t_ = time_sec;
-            }
-
             Command cmd;
             cmd.linear_x = 0.0;
-            cmd.angular_z = search_dir_ * cfg_.control.search_rate;
+            if (cfg_.control.search_rotate) {
+                if (time_sec - search_switch_t_ > cfg_.control.search_switch_time) {
+                    search_dir_ = -search_dir_;
+                    search_switch_t_ = time_sec;
+                }
+                cmd.angular_z = search_dir_ * cfg_.control.search_rate;
+            } else {
+                cmd.angular_z = 0.0;
+            }
             last_cmd_ = cmd;
             return cmd;
         }
