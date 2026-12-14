@@ -234,6 +234,7 @@ bash tools/test_cmd_vel.sh
 │  ├─ 参数表.md                # ★ 当前参数总表
 │  ├─ 一步一步操作.md          # ★ 从 U 盘到全流程的分步指令
 │  ├─ 现场调试清单.md
+│  ├─ 故障排查.md              # 按现象查问题
 │  └─ 远程调试指南.md          # SSH / 实车桌面调试
 ├─ tools/                      # HSV 调参、cmd_vel 方向测试、预检
 ├─ start_car.sh                # 实车一键启动
