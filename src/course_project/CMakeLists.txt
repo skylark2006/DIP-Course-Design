@@ -60,3 +60,7 @@ install(TARGETS course_project_node course_replay course_digit_test course_sim
 install(DIRECTORY config data launch
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
+
+catkin_install_python(PROGRAMS scripts/auto_logger.py
+  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)

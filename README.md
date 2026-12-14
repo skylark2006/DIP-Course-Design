@@ -7,9 +7,9 @@
 > 本仓库是学生课程设计工程，不是老师的标准答案。`src/exp1`–`src/exp4` 是老师提供的实验基础代码，主功能在 `src/course_project`。
 
 - 仓库：<https://github.com/skylark2006/DIP-Course-Design>
-- 当前参数表：[docs/参数表.md](docs/参数表.md)（参数版本 v1，2026-12-11）
+- 当前参数表：[docs/参数表.md](docs/参数表.md)（参数版本 v1，2026-12-14）
 - 实车远程调试：[docs/远程调试指南.md](docs/远程调试指南.md)
-- 最近更新：2026-12-11
+- 最近更新：2026-12-14
 
 ---
 
@@ -83,13 +83,32 @@ rosrun course_project course_project_node \
 
 图像窗口按 `q` / `ESC` 退出；按 `s` 保存当前标注图 `course_snapshot.png`。程序退出时会发布零速度。
 
-也可以在小车桌面直接用一键脚本（一个窗口四个标签页，默认 Route 2、显示调试窗口）：
+也可以在小车桌面直接用一键脚本（一个窗口五个标签页，含自动日志，默认 Route 2、显示调试窗口）：
 
 ```bash
 cd ~/DIP-Course-Design
 source /opt/ros/noetic/setup.bash
 bash start_car.sh
 ```
+
+### 2.3 自动日志
+
+`start_car.sh` 的第 4 个标签页会自动启动 `auto_logger.py`。课设节点停止后约 8 秒，自动打包到：
+
+```text
+~/DIP-Course-Design/logs/run_YYYYmmdd_HHMMSS.tar.gz
+```
+
+包含：
+
+- `run.bag`：`/cmd_vel`、`/imu/data`、`/odom`、`/course_project/status`
+- `course_project_log.csv`
+- `course_debug.mp4`（带检测框的调试视频）
+- `course_terminal.log`
+- `course.yaml`、话题/节点/参数快照
+
+不需要手动保存；跑完把最新的 `run_*.tar.gz` 拷走即可。  
+默认不录原始相机 bag（太大）；需要时用 `_record_camera:=true`。
 
 ---
 
@@ -281,7 +300,7 @@ bash tools/test_cmd_vel.sh
 
 ## 8. 当前状态与已知限制
 
-### 8.1 当前状态（2026-12-11）
+### 8.1 当前状态（2026-12-14）
 
 | 项目 | 状态 |
 | --- | --- |
@@ -292,9 +311,11 @@ bash tools/test_cmd_vel.sh
 | 闭环仿真 | L 赛道、绕障、左转、横向车道、出赛道已跑通；跟踪段继续调 |
 | 真实小车 | 已上电联调；启动后出现“倒着走”，正在确认底盘方向符号/相机朝向 |
 | 真实相机阈值 | 待现场用 `tools/hsv_tuner.py` 标定 |
+| 自动日志 | 已集成 `auto_logger.py`；`start_car.sh` 第 4 个标签页自动记录并打包 |
 
 ### 8.2 最近更新
 
+- **2026-12-14**：新增 `src/course_project/scripts/auto_logger.py`；`start_car.sh` 变为 5 个标签页，自动记录 bag/CSV/调试视频/终端日志并打包到 `logs/run_*.tar.gz`。
 - **2026-12-11**：新增 `cmd_linear_sign` / `cmd_angular_sign` 底盘方向符号配置；新增 `tools/test_cmd_vel.sh` 方向测试脚本；参数表同步。
 - **2026-12-11**：合并队友的 `start_car.sh`、`car.launch`、`docs/远程调试指南.md`、流程图和实验讲义。
 - **2026-12-10**：新增 `docs/参数表.md`（60+ 项，含单位/调参建议/预留项/修改记录）。
@@ -317,9 +338,9 @@ bash tools/test_cmd_vel.sh
 现场不能上网时，用 `release/` 下的运行包，不依赖 GitHub：
 
 ```text
-release/DIP-Course-Design_usb_20261212.zip       # 精简运行包
-release/DIP-Course-Design_full_20261212.zip      # 完整包（含 exp1–exp4、讲义 PDF）
-release/DIP-Course-Design_usb_20261212.bundle    # 可选：完整 git 历史
+release/DIP-Course-Design_usb_20261214.zip       # 精简运行包
+release/DIP-Course-Design_full_20261214.zip      # 完整包（含 exp1–exp4、讲义 PDF）
+release/DIP-Course-Design_usb_20261214.bundle    # 可选：完整 git 历史
 ```
 
 - 精简包：`course_project` + 配置 + 模板 + 脚本 + 关键文档。
@@ -329,16 +350,16 @@ release/DIP-Course-Design_usb_20261212.bundle    # 可选：完整 git 历史
 - 一次性命令：
 
 ```bash
-unzip DIP-Course-Design_usb_20261212.zip -d ~/
-# 或 unzip DIP-Course-Design_full_20261212.zip -d ~/
+unzip DIP-Course-Design_usb_20261214.zip -d ~/
+# 或 unzip DIP-Course-Design_full_20261214.zip -d ~/
 cd ~/DIP-Course-Design
 bash install_usb.sh
 source devel/setup.bash
 bash tools/preflight.sh
 ```
 
-- 也可以把 `release/` 下的 `.bundle` 拷到 U 盘，在离线电脑上 `git clone DIP-Course-Design_usb_20261212.bundle`，得到完整仓库历史。
-- 版本标签：`usb-20261212`；分支：`release/usb-20261212`。
+- 也可以把 `release/` 下的 `.bundle` 拷到 U 盘，在离线电脑上 `git clone DIP-Course-Design_usb_20261214.bundle`，得到完整仓库历史。
+- 版本标签：`usb-20261214`；分支：`release/usb-20261214`。
 
 ---
 

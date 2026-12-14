@@ -1,17 +1,23 @@
 DIP-Course-Design USB packages
-date: 2026-12-12
-tag: usb-20261212
-branch: release/usb-20261212
+date: 2026-12-14
+tag: usb-20261214
+branch: release/usb-20261214
 repo: https://github.com/skylark2006/DIP-Course-Design
 
 Variants:
-- DIP-Course-Design_usb_20261212.zip
+- DIP-Course-Design_usb_20261214.zip
   Lean run package: course_project + config + templates + scripts + key docs.
-- DIP-Course-Design_full_20261212.zip
+- DIP-Course-Design_full_20261214.zip
   Full package: everything in the lean package + teacher exp1-exp4 + docs PDFs
   + flowchart + progress.md.
-- DIP-Course-Design_usb_20261212.bundle
+- DIP-Course-Design_usb_20261214.bundle
   Full git history for offline clone.
+
+Auto logging:
+- start_car.sh opens 5 tabs: roscore, dashgo, camera, auto_logger, course node.
+- auto_logger.py records /cmd_vel, /imu/data, /odom, /course_project/status
+  plus CSV, course_debug.mp4, terminal log and config snapshot.
+- After the course node stops, logs/run_YYYYmmdd_HHMMSS.tar.gz is created.
 
 Not included in either zip:
 - course report, defense video, personal information

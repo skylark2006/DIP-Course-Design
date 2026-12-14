@@ -1,14 +1,14 @@
 # USB 离线运行包说明
 
-> 版本：`usb-20261212`（2026-12-12）
+> 版本：`usb-20261214`（2026-12-14）
 > 对应仓库：<https://github.com/skylark2006/DIP-Course-Design>
 >
 > 这一版提供两个包，步骤通用：
 >
 > | 文件 | 内容 | 适合 |
 > | --- | --- | --- |
-> | `DIP-Course-Design_usb_20261212.zip` | 精简运行包：`course_project`、配置、模板、脚本、关键文档 | 只跑课设主流程 |
-> | `DIP-Course-Design_full_20261212.zip` | 完整包：上面的全部 + 老师 `exp1`–`exp4` + `docs/` 里的实验讲义/流程图 + `progress.md` | 想测试完整仓库/全流程 |
+> | `DIP-Course-Design_usb_20261214.zip` | 精简运行包：`course_project`、配置、模板、脚本、关键文档 | 只跑课设主流程 |
+> | `DIP-Course-Design_full_20261214.zip` | 完整包：上面的全部 + 老师 `exp1`–`exp4` + `docs/` 里的实验讲义/流程图 + `progress.md` | 想测试完整仓库/全流程 |
 >
 > 两个包都不含报告、答辩视频、`build/`、`devel/`。完整包 `catkin_make` 会多编译老师实验包，第一次编译时间会长一点。
 >
@@ -36,7 +36,7 @@
 
 ```bash
 cd ~
-unzip DIP-Course-Design_usb_20261212.zip      # 或 DIP-Course-Design_full_20261212.zip
+unzip DIP-Course-Design_usb_20261214.zip      # 或 DIP-Course-Design_full_20261214.zip
 cd ~/DIP-Course-Design
 bash install_usb.sh
 ```
@@ -124,12 +124,13 @@ source /opt/ros/noetic/setup.bash
 bash start_car.sh
 ```
 
-会打开一个含 4 个标签页的终端：
+会打开一个含 5 个标签页的终端：
 
 1. `roscore`
 2. `dashgo_driver driver_imu.launch`
 3. `realsense2_camera rs_rgbd.launch`
-4. `course_project course.launch route:=2 show_gui:=true`
+4. `auto_logger.py`（自动日志）
+5. `course_project course.launch route:=2 show_gui:=true`
 
 默认蓝色 Route 2。要跑绿色 Route 1：
 
@@ -137,12 +138,39 @@ bash start_car.sh
 bash start_car.sh   # 脚本里把 route:=2 改成 route:=1
 ```
 
+### 自动日志
+
+`auto_logger` 会自己开 `rosbag`，记录：
+
+- `/cmd_vel`、`/imu/data`、`/odom`、`/course_project/status`
+- `course_project_log.csv`
+- `course_debug.mp4`（带检测框的调试视频）
+- 终端输出 `course_terminal.log`
+- `course.yaml`、话题/节点/参数快照
+
+课设节点停止后约 8 秒，自动打包到：
+
+```text
+~/DIP-Course-Design/logs/run_YYYYmmdd_HHMMSS.tar.gz
+```
+
+**不需要手动保存**；跑完把最新的 `run_*.tar.gz` 拷到 U 盘即可。
+
+默认不录原始相机 bag（太大）。确实需要时：
+
+```bash
+rosrun course_project auto_logger.py _record_camera:=true
+```
+
+注意：每跑一次完整流程，重开一次 `start_car.sh`，会生成一个新的 `run_*` 目录。
+
 ### 结束顺序
 
-1. 第 4 个标签页 `Ctrl+C` 停课设节点；
-2. 停底盘驱动；
-3. 停相机驱动；
-4. 停 `roscore`。
+1. 第 5 个标签页 `Ctrl+C` 停课设节点；
+2. 等第 4 个标签页打印 `archive = ...`（约 8 秒）；
+3. 停底盘驱动；
+4. 停相机驱动；
+5. 停 `roscore`。
 
 ---
 
@@ -213,19 +241,19 @@ scp <用户名>@<小车IP>:~/debug.bag .
 
 ## 7. 版本与校验
 
-- 版本标签：`usb-20261212`
-- 对应分支：`release/usb-20261212`
+- 版本标签：`usb-20261214`
+- 对应分支：`release/usb-20261214`
 - 包内文件校验：
 
 ```bash
-sha256sum DIP-Course-Design_usb_20261212.zip
-sha256sum DIP-Course-Design_full_20261212.zip
+sha256sum DIP-Course-Design_usb_20261214.zip
+sha256sum DIP-Course-Design_full_20261214.zip
 ```
 
 完整 git 历史（可选）：
 
 ```bash
-git clone DIP-Course-Design_usb_20261212.bundle DIP-Course-Design
+git clone DIP-Course-Design_usb_20261214.bundle DIP-Course-Design
 ```
 
 如果 U 盘传输后校验值变化，重新拷贝。

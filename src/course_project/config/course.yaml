@@ -25,7 +25,8 @@ process_width: 640
 process_height: 480
 
 show_gui: true
-save_debug_video: false
+# 自动日志：节点会写 course_debug.mp4，auto_logger 会把它和 CSV 一起打包。
+save_debug_video: true
 debug_video_path: course_debug.mp4
 log_path: course_project_log.csv
 
