@@ -1,0 +1,50 @@
+% !TEX program = xelatex
+\documentclass[tikz,border=2mm]{standalone}
+\usepackage[UTF8]{ctex}
+\usetikzlibrary{arrows.meta}
+
+\definecolor{roadedge}{HTML}{44627C}
+\definecolor{roadfill}{HTML}{E9F0F7}
+\definecolor{trackedge}{HTML}{537549}
+\definecolor{trackfill}{HTML}{EDF4E6}
+
+\begin{document}
+\begin{tikzpicture}[
+    state/.style={draw, rounded corners=2pt, minimum width=2.55cm,
+      minimum height=0.76cm, align=center, font=\small, line width=0.6pt},
+    road/.style={state, draw=roadedge, fill=roadfill},
+    tracking/.style={state, draw=trackedge, fill=trackfill},
+    transition/.style={-{Stealth[length=2.1mm]}, draw=roadedge, line width=0.65pt},
+    alternate/.style={transition, dashed, draw=trackedge},
+    reason/.style={font=\footnotesize, fill=white, inner sep=1pt}
+  ]
+  \node[road] (start) at (0,0) {等待发车确认};
+  \node[road] (first) at (3.35,0) {第一段循迹};
+  \node[road] (bypass) at (6.70,0) {首障右侧绕行};
+  \node[road] (approach) at (10.05,0) {接近弯道锥桶};
+  \node[road] (turn1) at (10.05,-1.50) {第一次左转};
+  \node[road] (second) at (6.70,-1.50) {第二段循迹};
+  \node[road] (turn2) at (3.35,-1.50) {第二次左转};
+  \node[road] (exit) at (0,-1.50) {直行离场};
+  \node[road] (stop) at (0,-3.65) {离场停车};
+  \node[tracking] (search) at (4.95,-3.65) {数字搜索};
+  \node[tracking] (follow) at (10.05,-3.65) {目标图案跟踪};
+  \node[state, draw=gray, fill=gray!8] (timeout) at (4.95,-5.15) {超时停车};
+
+  \draw[transition] (start) -- (first);
+  \draw[transition] (first) -- (bypass);
+  \draw[transition] (bypass) -- (approach);
+  \draw[transition] (approach) -- (turn1);
+  \draw[transition] (turn1) -- (second);
+  \draw[transition] (second) -- (turn2);
+  \draw[transition] (turn2) -- (exit);
+  \draw[transition] (exit) -- (stop);
+  \draw[transition] (stop) -- (search);
+  \draw[transition] (search) -- node[reason] {锁定数字} (follow);
+  \draw[transition] (search) -- node[reason, right=3pt] {搜索超时} (timeout);
+  \draw[alternate] (second.south) -- (6.70,-2.20)
+    -- node[reason] {无锥桶离场判据} (0.82,-2.20) -- ([xshift=8.2mm]stop.north);
+  \draw[alternate] (follow.north) -- (10.05,-2.75)
+    -- node[reason] {持续丢失} (4.95,-2.75) -- (search.north);
+\end{tikzpicture}
+\end{document}
