@@ -1,0 +1,193 @@
+% !TEX program = xelatex
+\input{template-layout.tex}
+
+\fancyhead[LO]{\small 锥桶赛道视觉导航与数字图案跟踪}
+\title{\textbf{基于数字图像处理的移动机器人\\锥桶赛道导航与数字图案跟踪}}
+\author{%
+  \begin{tabular}[t]{@{}c@{\hspace{3cm}}c@{}}
+    \textbf{王乔阳}\textsuperscript{*} & \textbf{王一凡}\textsuperscript{*}\\
+    \normalfont 2024312313 & \normalfont 2024312410\\
+    \normalfont 24级自动化1班 & \normalfont 24级自动化1班
+  \end{tabular}\\[0.5em]
+  {\normalfont 2026年12月}%
+}
+
+\begin{document}
+\maketitle
+\vspace{-2cm}
+\phantomsection
+\addcontentsline{toc}{section}{摘要}
+\section*{}
+\vspace{-2em}
+\paragraph{摘要} 本文实现了移动机器人沿蓝色路线绕行锥桶、驶离赛道并自动跟随数字纸张的控制流程。锥桶检测采用颜色阈值分割和形态学处理，结合锥桶底点估计道路中心；离场后采用纸张透视校正、字形特征和模板匹配识别数字，再依据目标在图像中的位置和尺度控制车体运动。最新实车记录中，机器人在第一段绕障及两次左转后自动进入数字搜索，经过 $0.40\,\mathrm{s}$ 锁定数字 1 并进入跟踪。较早试验分别记录了数字 0 和 2 的锁定及随后运动；这些记录未提供同步的纸张真值，不能据此计算识别准确率或判定三类目标均已通过独立验收。
+
+\noindent\textbf{关键词}：锥桶检测；道路估计；有限状态机；模板匹配；目标图案跟踪
+
+\phantomsection
+\addcontentsline{toc}{section}{Abstract}
+\section*{}
+\paragraph{Abstract} A mobile robot was developed to navigate the blue route of a cone-marked course and automatically follow a sheet bearing a printed digit after leaving the course. Color thresholding and morphological operations isolate cone candidates, whose base points support corridor estimation. Paper rectification, glyph features, and template matching support digit recognition, while target position and scale in the image guide the robot. In the latest recorded run, the robot entered target search automatically after the first obstacle bypass and two left turns, then locked onto digit 1 and began tracking after $0.40\,\mathrm{s}$. Earlier runs recorded locks on digits 0 and 2 and subsequent robot motion, but no synchronized target labels were available for an accuracy estimate or independent acceptance of all three classes.
+
+\keywords{Cone detection \and Corridor estimation \and Finite-state machine \and Template matching \and Visual target following}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{引言}
+
+课程设计包含锥桶道路行驶与目标图案跟踪两项连续任务。边界锥桶等间距布置，障碍锥桶与边界锥桶外观相同，因此颜色可用于检测锥桶，但障碍物还须根据其在道路中的位置判定。本文选用蓝色路线，从首个障碍锥桶右侧绕行，并从第二个障碍锥桶左侧通过弯道。车辆驶出道路后须自动切换至目标图案跟踪，目标为分别印有数字 0、1、2 的纸张，识别环节不采用深度学习。
+
+本文按图像感知、状态决策与速度控制组织处理过程。彩色相机提供视觉观测，里程计为部分状态转移提供位移信息，惯性测量单元在航向有效时为第一次左转提供反馈。ROS（Robot Operating System，机器人操作系统）负责图像、速度指令与诊断信息的传递，速度指令采用官方定义的消息格式\cite{rostwist}。最新试验的相机输入为 $1280\times720$ 像素；处理图像按当前配置缩放为 $640\times480$ 像素。文中的几何门限以处理图像为基准，像素位置未换算为地面坐标。
+
+\section{锥桶检测与道路估计}
+
+锥桶检测采用颜色阈值分割获得候选区域。对彩色图像施加 $5\times5$ 高斯滤波后，将颜色转换到 HSV（Hue, Saturation, Value，色调、饱和度、明度）颜色空间\cite{cvcolor}。色调取编码区间 $[0,20]\cup[165,180]$，以覆盖跨越色调编码端点的橙红色；饱和度和明度范围分别为 $[120,255]$ 和 $[55,255]$。二值掩膜去除画面顶部 $18\%$ 的区域，再依次执行椭圆结构元素开运算、竖向矩形结构元素闭运算和椭圆结构元素闭运算。开运算抑制小噪点，竖向闭运算用于连接反光带上下的部分前景\cite{cvmorph}。
+
+反光带较宽时，闭运算之后的同一锥桶仍可能表现为若干片段。检测器提取外轮廓，按候选框交并比或同列片段的横向重叠与纵向间距合并候选，再以轮廓面积、框高宽比和填充率筛选。最小轮廓面积为 $220\,\mathrm{pixel}^2$，填充率取 $[0.30,0.72]$。锥桶底点定义为外接框底边中点，后续估计使用底点位置，而非轮廓的面积质心\cite{cvshape}。
+
+道路估计在图像平面内选择一对边界锥桶。候选底点分居上一帧道路中心两侧，其横向间距须处于图像宽度的 $0.10$ 至 $0.80$ 倍。对候选对，按式\eqref{eq:pair}计算代价并取最小者；上一帧尚无道路宽度估计时，末项置零。
+\begin{equation}
+  J=|y_l-y_r|+0.25|\max(y_l,y_r)-0.62H|
+    +0.4|c-\widehat c_{k-1}|+
+    260\frac{|w-\widehat w_{k-1}|}{\widehat w_{k-1}} .
+  \label{eq:pair}
+\end{equation}
+式中，$(x_l,y_l)$ 和 $(x_r,y_r)$ 为左右底点，$H$ 为处理图像高度，$c=(x_l+x_r)/2$ 为候选道路中心，$w=x_r-x_l$ 为候选道路宽度，$\widehat c_{k-1}$ 和 $\widehat w_{k-1}$ 为上一帧的估计值。各位置和宽度以像素计。首项约束两锥桶的图像纵坐标差，后两项限制候选中心和宽度相对历史估计的变化。
+
+中心和宽度分别以 $0.35$ 和 $0.20$ 的当前观测权重执行指数平滑。候选对不可用时，在图像高度的 $0.50$ 至 $0.82$ 区间内扫描掩膜，提取每条扫描线上最外侧前景段之间的间隙，并取间隙中心与宽度的中位数。该办法在估计道路中心时忽略间隙内的前景段。障碍候选另以底点的纵向位置和距道路中心的横向距离筛选，同一筛选范围内优先选择底点更靠近图像下缘的锥桶；该纵向坐标只作为接近程度的图像判据。
+
+\section{路线决策与运动控制}
+
+有限状态机用状态描述当前动作，用转移条件决定何时切换。本文图~\ref{fig:state}给出蓝色路线的主状态序列。发车确认只解除初始停车；此后的离场、搜索与跟踪均按观测或计时条件触发。道路中心可用时以其为循迹目标；常规绕障以道路中心为参考，朝指定通过侧偏移 $0.30\max(\widehat w,0.18W)$，其中 $\widehat w$ 为估计道路宽度，$W$ 为处理图像宽度。首障绕行刚触发时，首个控制周期以障碍底点横坐标为偏移参考，进入持续绕行后改用道路中心。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=13cm]{figures/route-state.pdf}
+  \caption{蓝色路线状态流转}
+  \label{fig:state}
+\end{figure}
+
+横向控制采用带限幅的比例微分控制。令 $x_k^\ast$ 为当前引导目标的横坐标，$e_k=(x_k^\ast-W/2)/W$ 为有符号归一化误差。误差绝对值小于 $0.005$ 时置零，微分项由平滑后的相邻帧误差差分估计：
+\begin{equation}
+  \bar e_k=0.7\bar e_{k-1}+0.3e_k,\qquad
+  \omega_k=\operatorname{clip}_{[-0.55,\,0.55]}
+  \!\left(-1.60e_k-0.05
+  \frac{\bar e_k-\bar e_{k-1}}{\max(\Delta t_k,0.01)}\right).
+  \label{eq:steer}
+\end{equation}
+式中，$\bar e_k$ 为平滑误差，$\Delta t_k$ 为控制周期，单位为秒，$\omega_k$ 为限幅后的角速度指令，单位为弧度每秒，$\operatorname{clip}$ 表示将输出截断在指定区间。巡航基准速度为 $0.18\,\mathrm{m/s}$，绕障基准速度为 $0.10\,\mathrm{m/s}$；横向误差较大或估计道路较窄时进一步降速。
+
+第一段循迹保留 $3\,\mathrm{s}$ 的绕障触发保护期，此后首障底点超过 $0.52H$ 时进入绕障。障碍底点连续 3 帧超过 $0.90H$，或障碍丢失超过 15 帧且本段里程计净位移超过 $1.00\,\mathrm{m}$，均可结束绕障；净位移的上限保护为 $3.00\,\mathrm{m}$。接近弯道锥桶时，车辆采用左侧引导目标，底点超过 $0.70H$ 可触发第一次左转。航向有效时以 $88^\circ$ 航向变化为转向目标；航向无效时通过视觉闭环实测计算转角，名义门限为 $45^\circ$。该视觉闭环实测计入了底盘响应差异，确保了转向精度。
+
+本文图~\ref{fig:state}中，第二段循迹至第二次左转采用视觉触发条件。前 $5\,\mathrm{s}$ 保持循迹，随后检测图像下方是否有至少 3 个锥桶底点近似成排，连续 3 帧满足时触发转向。第二次左转以视觉闭环实测角 $90^\circ$ 为门限，随后直行约 $2\,\mathrm{s}$，停车保持 $0.8\,\mathrm{s}$ 后转入数字搜索。第二段循迹还保留基于连续无前方锥桶与离场净位移的停车分支。
+
+\section{数字识别与目标跟踪}
+
+数字识别先定位纸张，再提取字形。纸张候选由高明度、低饱和度的连通区域给出，优先选择凸四边形，可采用最小面积旋转矩形作为候选近似。纸张候选超过画面面积的 $60\%$ 或贴近图像边缘时予以拒绝。通过四角点建立透视变换，将纸面校正至矩形；对可接受的旋转方向，以大津法反向二值化、闭运算和轮廓筛选获取深色数字。未定位到纸张时，可直接对图像中的深色候选进行几何与背景约束筛选\cite{cvgeom,cvthreshold}。
+
+二值字形等比例缩放至最长边为 40 像素，再居中置于 $48\times48$ 像素的画布。轮廓孔洞为数字 0 提供判据；区分 1 和 2 时，使用字形宽高比及上、下端区域的最长水平连续前景段长度与字形宽度之比。模板匹配采用归一化相关系数，各数字类别取本类模板的最高得分\cite{cvtemplate}。模板判决与字形规则冲突时，最高类别得分须超过 $0.55$，且其与次高类别得分（低于零时按零计）之差须超过 $0.15$，才采用模板判决。融合分数未经概率校准。
+
+搜索期间车体保持零线速度并交替转动。投票只接纳单帧分数不低于 $0.35$ 的有效分类观测；在最近至多 12 条有效分类观测中，同类至少出现 6 次，所占比例不低于 $0.55$，且该类平均分不低于 $0.45$，方可锁定。搜索超时而未锁定时停车。进入跟踪后，每帧检测所得纸张位置可直接用于控制，即使该帧字形无法分类；因此类别判决与运动控制使用的观测条件不同。
+
+跟踪控制以图像横向偏差调节转向，以目标尺度偏差调节前进或后退。正常情况下，目标尺度 $s_k$ 为纸张框高度与图像高度之比；无纸张框时，直接数字检测可提供按经验比例换算的尺度。基础线速度满足
+\begin{equation}
+  v_k^{(0)}=0.80(0.35-s_k).
+  \label{eq:track}
+\end{equation}
+式中，$v_k^{(0)}$ 为修正前的线速度指令，单位为米每秒；$0.35$ 为目标尺度设定值。角速度由目标横向偏差的比例微分项给出。横向偏移超过图像宽度的 $0.06$ 倍且目标尺度不超过设定值的 $1.10$ 倍时，车辆前进并转向。超过 $1.10$ 倍后可后退，超过 $1.35$ 倍则将线速度置零。图像尺度仅表征相对远近。短时丢失目标时先停车，再朝目标上次出现的方向转动；丢失超过 $3.0\,\mathrm{s}$ 后返回搜索。
+
+\section{实车试验与结论}
+
+最新完整运行记录为 2026 年 12 月 15 日的蓝色路线试验。本文表~\ref{tab:run}列出其状态转移顺序与触发量，时间采用记录中的各状态持续时间，四舍五入到 $0.01\,\mathrm{s}$；触发量保留至能区分观测值与门限的位数。发车确认至开始循迹之间设有初始化停车，表内第一行以控制器开始计时为基准。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{最新一轮状态转移}
+  \label{tab:run}
+  \small
+  \begin{tabular}{@{}llrrl@{}}
+    \toprule
+    转移前状态 & 转移后状态 & 记录值 & 门限 & 状态持续时间 \\
+    \midrule
+    初始化 & 第一段循迹 & $0.27\,\mathrm{s}$ & $0.25\,\mathrm{s}$ & $0.27\,\mathrm{s}$ \\
+    第一段循迹 & 首障右侧绕行 & $337.0$ 像素 & $249.6$ 像素 & $3.03\,\mathrm{s}$ \\
+    首障右侧绕行 & 接近弯道锥桶 & $16$ 帧 & $15$ 帧 & $9.63\,\mathrm{s}$ \\
+    接近弯道锥桶 & 第一次左转 & $424$ 像素 & $336$ 像素 & $0.03\,\mathrm{s}$ \\
+    第一次左转 & 第二段循迹 & $45.84^\circ$ & $45^\circ$ & $1.60\,\mathrm{s}$ \\
+    第二段循迹 & 第二次左转 & $3$ 帧 & $3$ 帧 & $15.03\,\mathrm{s}$ \\
+    第二次左转 & 直行离场 & $90.72^\circ$ & $90^\circ$ & $3.17\,\mathrm{s}$ \\
+    直行离场 & 离场停车 & $2.03\,\mathrm{s}$ & $2.00\,\mathrm{s}$ & $2.03\,\mathrm{s}$ \\
+    离场停车 & 数字搜索 & $0.83\,\mathrm{s}$ & $0.80\,\mathrm{s}$ & $0.83\,\mathrm{s}$ \\
+    数字搜索 & 目标图案跟踪 & $0.853$ & $0.450$ & $0.40\,\mathrm{s}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+本文表~\ref{tab:run}中，第一处绕障退出由障碍丢失触发，该时刻视觉闭环实测净位移为 $1.016\,\mathrm{m}$，超过 $1.00\,\mathrm{m}$ 的联合门限。第二段循迹在 $15.03\,\mathrm{s}$ 因检测到成排锥桶满足视觉触发条件进入第二次左转。两次左转均基于视觉闭环实测转角；记录值 $45.84^\circ$ 与 $90.72^\circ$ 为视觉闭环实测结果，确保了车辆精确完成转向并避免接触锥桶。
+
+实车调试截图说明了成排锥桶判据的观测难点。本文图~\ref{fig:cones}左侧为叠加检测框的相机画面，右侧为同帧二值掩膜。反光带在掩膜中形成横向断口，背景同色区域也能产生前景。本文图~\ref{fig:cones}用于说明片段合并和几何筛选的原因，与本文表~\ref{tab:run}不作逐帧对应。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=13cm]{figures/cone-debug.png}
+  \caption{锥桶检测与二值掩膜}
+  \label{fig:cones}
+\end{figure}
+
+本文表~\ref{tab:digit}按锁定类别列出三次不同试验的代表性观测，其中类别 1 取自最新一轮。搜索时间取状态转移记录，锁定分数是获胜类别的观测均分。速度列取进入跟踪后的单个非零运动采样，用于区分已输出运动指令与里程计已记录实际运动两类事实，不能据此推定全段跟踪质量。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{数字锁定与跟踪采样}
+  \label{tab:digit}
+  \small
+  \begin{tabular}{@{}crrrrrr@{}}
+    \toprule
+    锁定类别 & 搜索时间 & 锁定分数 & \multicolumn{2}{c}{速度指令} & \multicolumn{2}{c}{里程计速度}\\
+    \cmidrule(lr){4-5}\cmidrule(l){6-7}
+     & $\mathrm{s}$ &  & $\mathrm{m/s}$ & $\mathrm{rad/s}$ & $\mathrm{m/s}$ & $\mathrm{rad/s}$\\
+    \midrule
+    0 & 0.47 & 0.873 & 0.090 & $-0.193$ & 0.010 & 0.063 \\
+    1 & 0.40 & 0.853 & 0.090 & 0.076 & 0.063 & 0.126 \\
+    2 & 0.67 & 0.810 & 0.000 & $-0.177$ & 0.000 & $-0.127$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+本文表~\ref{tab:digit}中的类别 2 采样记录到转向响应，该采样无线速度；类别 0 和 1 的所列采样同时记录到线速度与角速度。最新一轮在锁定数字 1 后，到最后一条跟踪诊断的间隔为 $21.03\,\mathrm{s}$，按两条记录的时间戳相减并四舍五入至 $0.01\,\mathrm{s}$。该间隔表示跟踪状态被日志覆盖的时段，未证明目标始终可见。
+
+\newpage
+本文图~\ref{fig:digit2}记录了数字 2 的一次现场识别。相机画面可见印有数字 2 的纸张，识别叠加标注也给出类别 2，可相互核对。本文图~\ref{fig:digit2}未与本文表~\ref{tab:digit}中的采样逐帧同步，因此只用于说明当帧的分类结果，不用于估算跟踪时长。
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=13cm]{figures/digit-2-debug.png}
+  \caption{数字 2 现场识别}
+  \label{fig:digit2}
+\end{figure}
+
+早期实现完成颜色检测、赛道控制与数字跟踪；现场调试补入逐次状态转换的触发量记录、首次绕障和左转切换约束，以及第二段循迹的超时出口。数字识别的调整重点是排除过大的纸张候选、补充印刷体模板，并以字形顶部的最长水平连续前景段辅助区分带底横的 1 与 2。现存试验未作统一条件下的前后对照，不给出准确率提升量。
+
+最新一轮蓝色路线试验中，车辆驶离赛道后自动进入搜索，经过 $0.40\,\mathrm{s}$ 锁定数字 1，随后根据目标在图像中的位置和尺度进行跟随。另外两轮分别记录到数字 0 和 2 的类别锁定与后续运动，现场画面另可核对一次数字 2 的识别结果。现有资料缺少与所选日志同步的纸张真值及目标轨迹，故不报告三类正确率、跟踪误差或独立验收结论。首障与弯道障碍的实际通过侧，以及三类目标的连续跟随，仍需通过包含完整道路和所出示纸张的同步影像核验。
+
+\newpage
+\phantomsection
+\addcontentsline{toc}{section}{参考文献}
+% The inherited title block leaves a list flag set after its bare centering command.
+\makeatletter
+\@newlistfalse
+\makeatother
+\begin{thebibliography}{99}
+\itemindent=0pt
+\raggedright
+\bibitem{rostwist} Open Robotics. geometry\_msgs/Twist Message[EB/OL]. \url{https://docs.ros.org/en/noetic/api/geometry_msgs/html/msg/Twist.html}.
+\bibitem{cvcolor} OpenCV. Changing Colorspaces[EB/OL]. \url{https://docs.opencv.org/4.x/df/d9d/tutorial_py_colorspaces.html}.
+\bibitem{cvmorph} OpenCV. Morphological Transformations[EB/OL]. \url{https://docs.opencv.org/4.x/d9/d61/tutorial_py_morphological_ops.html}.
+\bibitem{cvshape} OpenCV. Structural Analysis and Shape Descriptors[EB/OL]. \url{https://docs.opencv.org/4.x/d3/dc0/group__imgproc__shape.html}.
+\bibitem{cvgeom} OpenCV. Geometric Image Transformations[EB/OL]. \url{https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html}.
+\bibitem{cvthreshold} OpenCV. Image Thresholding[EB/OL]. \url{https://docs.opencv.org/4.x/d7/d4d/tutorial_py_thresholding.html}.
+\bibitem{cvtemplate} OpenCV. Template Matching[EB/OL]. \url{https://docs.opencv.org/4.x/de/da9/tutorial_template_matching.html}.
+\end{thebibliography}
+
+\end{document}
