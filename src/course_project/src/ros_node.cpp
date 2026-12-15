@@ -5,6 +5,9 @@
 #include <sstream>
 #include <string>
 
+#include <poll.h>
+#include <unistd.h>
+
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -157,6 +160,10 @@ int main(int argc, char** argv) {
 
     course::TrackController controller(cfg);
 
+    bool started = false;
+    const bool terminal_input = ::isatty(STDIN_FILENO);
+    std::string start_input;
+
     ros::Publisher cmd_pub = nh.advertise<geometry_msgs::Twist>(cfg.cmd_vel_topic, 10);
     ros::Publisher status_pub = nh.advertise<std_msgs::String>(cfg.status_topic, 10);
 
@@ -270,8 +277,32 @@ int main(int argc, char** argv) {
     };
 
     ROS_INFO("course_project_node started. Press q/ESC in the image window to stop.");
+    if (terminal_input) {
+        ROS_INFO("Enter 1 in this terminal to start.");
+    } else {
+        ROS_WARN("No terminal input; staying in INIT.");
+    }
 
     while (ros::ok()) {
+        if (!started && terminal_input) {
+            pollfd input{STDIN_FILENO, POLLIN, 0};
+            if (::poll(&input, 1, 0) > 0 && (input.revents & POLLIN)) {
+                char keys[256];
+                const auto count = ::read(STDIN_FILENO, keys, sizeof(keys));
+                for (ssize_t i = 0; i < count; ++i) {
+                    if (keys[i] == '\n') {
+                        if (start_input == "1") {
+                            started = true;
+                            ROS_INFO("Start confirmed.");
+                            break;
+                        }
+                        start_input.clear();
+                    } else if (start_input.size() < 2) {
+                        start_input += keys[i];
+                    }
+                }
+            }
+        }
         double now = ros::Time::now().toSec();
         course::Command cmd;
 
@@ -350,7 +381,9 @@ int main(int argc, char** argv) {
         double dt = now - last_t;
         last_t = now;
         const course::Mode previous_mode = controller.mode();
-        cmd = controller.update(detection.cones, lane, digit, imu, odom, now, dt);
+        if (started) {
+            cmd = controller.update(detection.cones, lane, digit, imu, odom, now, dt);
+        }
 
         geometry_msgs::Twist twist;
         twist.linear.x = cmd.linear_x;
@@ -412,7 +445,7 @@ int main(int argc, char** argv) {
         info.cmd = cmd;
         info.locked_digit = controller.lockedDigit();
         info.confidence = controller.lockedConfidence();
-        info.detail = controller.detailText();
+        info.detail = started ? controller.detailText() : "Enter 1 in the course terminal to start";
         course::drawOverlay(frame, detection.cones, lane, digit, info, overlay);
 
         if (debug_writer.isOpened()) debug_writer.write(overlay);

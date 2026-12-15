@@ -102,12 +102,15 @@ track.kp_lin: 0.80
 track.max_fwd: 0.22
 track.max_back: 0.12
 track.deadband_x: 0.02
+# 纸左右偏移超过这个比例时，边走弧线边追，不是只原地转
+track.chase_trigger_x: 0.06
+track.chase_speed: 0.09
 track.lost_stop_time: 0.50
 track.lost_search_time: 3.0
 
 # ---------------- 数字识别 ----------------
 digit.paper_min_area_ratio: 0.012
-digit.paper_max_area_ratio: 0.85
+digit.paper_max_area_ratio: 0.60
 digit.paper_min_aspect: 0.45
 digit.paper_max_aspect: 1.80
 digit.digit_min_area_ratio: 0.005

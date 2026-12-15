@@ -150,6 +150,23 @@ void drawPaper(cv::Mat& img, const Camera& cam, const Vec3& center, double w, do
 
 cv::Mat makeDigitTexture(int digit) {
     cv::Mat paper(420, 300, CV_8UC3, cv::Scalar(248, 248, 248));
+
+    // Use the same printed templates as the real recognizer so the simulator
+    // tests the actual 0/1/2 templates, not a different font.
+    std::string tpl_path = "data/templates/" + std::to_string(digit) + "_printed.png";
+    cv::Mat tmpl = cv::imread(tpl_path, cv::IMREAD_GRAYSCALE);
+    if (!tmpl.empty()) {
+        double s = std::min(220.0 / tmpl.cols, 260.0 / tmpl.rows);
+        cv::Mat resized;
+        cv::resize(tmpl, resized, cv::Size(), s, s, cv::INTER_AREA);
+        cv::Mat bgr;
+        cv::cvtColor(resized, bgr, cv::COLOR_GRAY2BGR);
+        int x = (paper.cols - bgr.cols) / 2;
+        int y = (paper.rows - bgr.rows) / 2;
+        bgr.copyTo(paper(cv::Rect(x, y, bgr.cols, bgr.rows)));
+        return paper;
+    }
+
     std::string s = std::to_string(digit);
     int font = cv::FONT_HERSHEY_SIMPLEX;
     double scale = 8.0;
@@ -294,8 +311,8 @@ int main(int argc, char** argv) {
         if (rx < -5.00) paper_visible = true;
         if (paper_visible) {
             paper_phase += dt;
-            double px = -7.00 + 0.30 * std::sin(paper_phase * 0.7);
-            double py = 6.00 + 0.55 * std::sin(paper_phase * 0.9);
+            double px = -6.80 + 0.25 * std::sin(paper_phase * 0.7);
+            double py = 6.00 + 0.25 * std::sin(paper_phase * 0.9);
             Vec3 pc(px, py, 0.85);
             drawPaper(img, cam, pc, 0.42, 0.60, paper_tex);
         }

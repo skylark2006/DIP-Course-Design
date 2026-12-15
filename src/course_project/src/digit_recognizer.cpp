@@ -130,8 +130,8 @@ bool DigitRecognizer::findPaper(const cv::Mat& bgr, cv::Mat& paper, cv::Rect& pa
         if (approx.size() == 4 && cv::isContourConvex(cv::Mat(approx))) {
             double a = std::fabs(cv::contourArea(approx));
             cv::Rect br = cv::boundingRect(approx);
-            if (br.x <= 1 || br.y <= 1 || br.x + br.width >= W - 2 ||
-                br.y + br.height >= H - 2) {
+            if (br.x <= border || br.y <= border || br.x + br.width >= W - border ||
+                br.y + br.height >= H - border) {
                 continue;
             }
             double aspect = static_cast<double>(br.width) / std::max(1, br.height);
@@ -153,11 +153,17 @@ bool DigitRecognizer::findPaper(const cv::Mat& bgr, cv::Mat& paper, cv::Rect& pa
         for (size_t i = 0; i < contours.size(); ++i) {
             double area = cv::contourArea(contours[i]);
             if (area < min_area || area > max_area) continue;
+            cv::Rect br = cv::boundingRect(contours[i]);
+            if (br.x <= border || br.y <= border || br.x + br.width >= W - border ||
+                br.y + br.height >= H - border) {
+                continue;
+            }
             cv::RotatedRect rr = cv::minAreaRect(contours[i]);
             double aspect = std::max(rr.size.width, rr.size.height) /
                             std::max(1.0, static_cast<double>(std::min(rr.size.width, rr.size.height)));
             if (aspect > p_.paper_max_aspect) continue;
             double rect_area = rr.size.width * rr.size.height;
+            if (rect_area > max_area) continue;
             if (rect_area > best_rect_area && area / std::max(1.0, rect_area) > 0.55) {
                 best_rect_area = rect_area;
                 cv::Point2f pts[4];
@@ -263,6 +269,7 @@ bool DigitRecognizer::findDigitInside(const cv::Mat& paper, cv::Mat& binary, cv:
         if (area < min_area) continue;
         if (box.height < min_height) continue;
         if (box.width < 6 || box.width > box.height * 1.3) continue;
+        if (box.height > paper.rows * 0.85f || box.width > paper.cols * 0.85f) continue;
         if (area > best) {
             best = area;
             best_box = box;
@@ -307,6 +314,11 @@ bool DigitRecognizer::findDigitDirect(const cv::Mat& bgr, cv::Mat& binary, cv::R
         cv::Rect box = cv::boundingRect(contours[i]);
         if (box.height < min_height) continue;
         if (box.width < 8 || box.width > box.height * 1.25) continue;
+        if (box.height > H * 0.85f || box.width > W * 0.85f) continue;
+        if (box.x <= border || box.y <= border || box.x + box.width >= W - border ||
+            box.y + box.height >= H - border) {
+            continue;
+        }
 
         // A printed digit is black surrounded by white paper.
         int ex = std::max(4, static_cast<int>(box.width * 0.35f));
@@ -388,6 +400,25 @@ DigitRecognizer::Features DigitRecognizer::computeFeatures(const cv::Mat& binary
     f.top_density = static_cast<float>(top) / nz;
     f.mid_density = static_cast<float>(mid) / nz;
 
+    // Longest horizontal white run in the top 20% / middle of the glyph.
+    // A printed "1" has a narrow flag/stem (top_span ~0.6–0.7); a "2" has a
+    // wide curved top (top_span ~0.9).
+    int top_span_y = std::max(2, static_cast<int>(b.height * 0.20f));
+    int top_max_run = 0;
+    for (int y = 0; y < top_span_y; ++y) {
+        const uchar* row = crop.ptr<uchar>(y);
+        int run = 0;
+        for (int x = 0; x < b.width; ++x) {
+            if (row[x]) {
+                ++run;
+                if (run > top_max_run) top_max_run = run;
+            } else {
+                run = 0;
+            }
+        }
+    }
+    f.top_span = static_cast<float>(top_max_run) / std::max(1, b.width);
+
     // Longest horizontal white run in the bottom 15% of the glyph, divided by
     // the glyph width. A "2" has a full-width bottom bar (~1.0); a "1" has a
     // narrow stem (<0.5); a "0" has two narrow vertical strokes.
@@ -455,8 +486,14 @@ int DigitRecognizer::classify(const Features& f, const cv::Mat& normalized,
     if (f.holes >= 1 && f.aspect > 0.30f) {
         rule_d = 0;
         rule_conf = 0.94f;
+    } else if (f.holes == 0 && f.bottom_span > 0.55f && f.top_span < 0.78f &&
+               f.aspect < 0.78f) {
+        // Printed "1" has a bottom bar too, but its top is a narrow flag/stem,
+        // not the wide curved top of a "2".
+        rule_d = 1;
+        rule_conf = 0.88f;
     } else if (f.holes == 0 && f.bottom_span > 0.55f) {
-        // A full-width bottom bar is the signature of "2".
+        // A full-width bottom bar plus a wide top is the signature of "2".
         rule_d = 2;
         rule_conf = 0.90f;
     } else if (f.aspect < 0.55f && f.bottom_span < 0.50f) {
@@ -469,9 +506,9 @@ int DigitRecognizer::classify(const Features& f, const cv::Mat& normalized,
     }
 
     if (std::getenv("COURSE_DEBUG_FEATURES")) {
-        std::printf("feat w=%d h=%d asp=%.2f fill=%.2f holes=%d bdens=%.2f bspan=%.2f sym=%.2f\n",
+        std::printf("feat w=%d h=%d asp=%.2f fill=%.2f holes=%d bdens=%.2f bspan=%.2f tspan=%.2f sym=%.2f\n",
                     f.width, f.height, f.aspect, f.fill, f.holes, f.bottom_density,
-                    f.bottom_span, f.symmetry);
+                    f.bottom_span, f.top_span, f.symmetry);
     }
 
     int out_d = -1;

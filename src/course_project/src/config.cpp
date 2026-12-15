@@ -177,6 +177,8 @@ bool Config::load(const std::string& path, std::string* error) {
     getd("track.max_fwd", track.max_fwd);
     getd("track.max_back", track.max_back);
     getd("track.deadband_x", track.deadband_x);
+    getd("track.chase_trigger_x", track.chase_trigger_x);
+    getd("track.chase_speed", track.chase_speed);
     getd("track.lost_stop_time", track.lost_stop_time);
     getd("track.lost_search_time", track.lost_search_time);
 

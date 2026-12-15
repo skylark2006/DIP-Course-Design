@@ -688,6 +688,15 @@ Command TrackController::update(const std::vector<Cone>& cones,
 
             double size_err = cfg_.track.target_size - digit.size_norm;
             double vx = cfg_.track.kp_lin * size_err;
+
+            // If the paper moved sideways, drive forward while turning so the
+            // car actually chases it. Do not drive into a paper that is
+            // already too close.
+            bool too_close = digit.size_norm > cfg_.track.target_size * 1.10f;
+            if (!too_close && std::fabs(ex) > cfg_.track.chase_trigger_x) {
+                vx = std::max(vx, cfg_.track.chase_speed);
+            }
+
             if (vx > 0.0) vx = std::min(vx, cfg_.track.max_fwd);
             else vx = std::max(vx, -cfg_.track.max_back);
             if (std::fabs(ex) > 0.25f) vx *= 0.4;
