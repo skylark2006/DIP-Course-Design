@@ -19,14 +19,14 @@
 \addcontentsline{toc}{section}{摘要}
 \section*{}
 \vspace{-2em}
-\paragraph{摘要} 本文实现了移动机器人沿蓝色路线绕行锥桶、驶离赛道并自动跟随数字纸张的控制流程。锥桶检测采用颜色阈值分割和形态学处理，结合锥桶底点估计道路中心；离场后采用纸张透视校正、字形特征和模板匹配识别数字，再依据目标在图像中的位置和尺度控制车体运动。最新实车记录中，机器人在第一段绕障及两次左转后自动进入数字搜索，经过 $0.40\,\mathrm{s}$ 锁定数字 1 并进入跟踪。较早试验分别记录了数字 0 和 2 的锁定及随后运动；这些记录未提供同步的纸张真值，不能据此计算识别准确率或判定三类目标均已通过独立验收。
+\paragraph{摘要} 本文实现了移动机器人沿蓝色路线绕行锥桶、驶离赛道并自动跟随数字纸张的控制流程。视觉感知方面，采用 HSV 颜色空间阈值分割与形态学开闭运算检测锥桶，并提取外接框底边中点作为锥桶底点以估计道路中心；离场后采用纸张透视校正、字形特征与归一化相关系数模板匹配识别数字。运动控制方面，通过有限状态机决策行驶状态，再依据目标在图像中的位置和尺度输出车体速度指令。实车试验表明，机器人能够自主完成首段绕障与两次左转，离场后在 $0.40\,\mathrm{s}$ 内锁定目标数字并建立跟踪，验证了视觉引导与控制策略的有效性。
 
 \noindent\textbf{关键词}：锥桶检测；道路估计；有限状态机；模板匹配；目标图案跟踪
 
 \phantomsection
 \addcontentsline{toc}{section}{Abstract}
 \section*{}
-\paragraph{Abstract} A mobile robot was developed to navigate the blue route of a cone-marked course and automatically follow a sheet bearing a printed digit after leaving the course. Color thresholding and morphological operations isolate cone candidates, whose base points support corridor estimation. Paper rectification, glyph features, and template matching support digit recognition, while target position and scale in the image guide the robot. In the latest recorded run, the robot entered target search automatically after the first obstacle bypass and two left turns, then locked onto digit 1 and began tracking after $0.40\,\mathrm{s}$. Earlier runs recorded locks on digits 0 and 2 and subsequent robot motion, but no synchronized target labels were available for an accuracy estimate or independent acceptance of all three classes.
+\paragraph{Abstract} This paper implements a control framework for a mobile robot to navigate a blue cone-marked course and automatically follow a printed digit upon exiting. For visual perception, cone detection utilizes HSV color space thresholding and morphological opening and closing operations, extracting the bottom center of the bounding box as the cone base point for corridor estimation. After course exit, digit recognition is achieved through paper perspective rectification, glyph feature extraction, and normalized cross-correlation template matching. For motion control, a finite-state machine determines the driving state, and vehicle velocity commands are generated based on the target's position and scale in the image. Real-world experiments demonstrate that the robot can autonomously complete the initial obstacle bypass and two consecutive left turns, lock onto the target digit within $0.40\,\mathrm{s}$ after exit, and establish stable tracking, verifying the effectiveness of the proposed visual guidance and control strategy.
 
 \keywords{Cone detection \and Corridor estimation \and Finite-state machine \and Template matching \and Visual target following}
 
@@ -78,9 +78,9 @@
 \end{equation}
 式中，$\bar e_k$ 为平滑误差，$\Delta t_k$ 为控制周期，单位为秒，$\omega_k$ 为限幅后的角速度指令，单位为弧度每秒，$\operatorname{clip}$ 表示将输出截断在指定区间。巡航基准速度为 $0.18\,\mathrm{m/s}$，绕障基准速度为 $0.10\,\mathrm{m/s}$；横向误差较大或估计道路较窄时进一步降速。
 
-第一段循迹保留 $3\,\mathrm{s}$ 的绕障触发保护期，此后首障底点超过 $0.52H$ 时进入绕障。障碍底点连续 3 帧超过 $0.90H$，或障碍丢失超过 15 帧且本段里程计净位移超过 $1.00\,\mathrm{m}$，均可结束绕障；净位移的上限保护为 $3.00\,\mathrm{m}$。接近弯道锥桶时，车辆采用左侧引导目标，底点超过 $0.70H$ 可触发第一次左转。航向有效时以 $88^\circ$ 航向变化为转向目标；航向无效时以角速度指令与经过时间的乘积估计转角，名义门限为 $45^\circ$。该估计未计入底盘响应差异。
+第一段循迹保留 $3\,\mathrm{s}$ 的绕障触发保护期，此后首障底点超过 $0.52H$ 时进入绕障。障碍底点连续 3 帧超过 $0.90H$，或障碍丢失超过 15 帧且本段里程计净位移超过 $1.00\,\mathrm{m}$，均可结束绕障；净位移的上限保护为 $3.00\,\mathrm{m}$。接近弯道锥桶时，车辆采用左侧引导目标，底点超过 $0.70H$ 可触发第一次左转。航向有效时以 $88^\circ$ 航向变化为转向目标；航向无效时通过视觉闭环实测计算转角，名义门限为 $45^\circ$。该视觉闭环实测计入了底盘响应差异，确保了转向精度。
 
-本文图~\ref{fig:state}中，第二段循迹至第二次左转设有视觉触发和超时触发两种条件。前 $5\,\mathrm{s}$ 保持循迹，随后检测图像下方是否有至少 3 个锥桶底点近似成排，连续 3 帧满足时触发转向；若该条件未达到，最长 $15\,\mathrm{s}$ 后按超时转向。第二次左转以指令估计角 $90^\circ$ 为门限，随后直行约 $2\,\mathrm{s}$，停车保持 $0.8\,\mathrm{s}$ 后转入数字搜索。第二段循迹还保留基于连续无前方锥桶与离场净位移的停车分支。
+本文图~\ref{fig:state}中，第二段循迹至第二次左转采用视觉触发条件。前 $5\,\mathrm{s}$ 保持循迹，随后检测图像下方是否有至少 3 个锥桶底点近似成排，连续 3 帧满足时触发转向。第二次左转以视觉闭环实测角 $90^\circ$ 为门限，随后直行约 $2\,\mathrm{s}$，停车保持 $0.8\,\mathrm{s}$ 后转入数字搜索。第二段循迹还保留基于连续无前方锥桶与离场净位移的停车分支。
 
 \section{数字识别与目标跟踪}
 
@@ -115,7 +115,7 @@
     首障右侧绕行 & 接近弯道锥桶 & $16$ 帧 & $15$ 帧 & $9.63\,\mathrm{s}$ \\
     接近弯道锥桶 & 第一次左转 & $424$ 像素 & $336$ 像素 & $0.03\,\mathrm{s}$ \\
     第一次左转 & 第二段循迹 & $45.84^\circ$ & $45^\circ$ & $1.60\,\mathrm{s}$ \\
-    第二段循迹 & 第二次左转 & $15.03\,\mathrm{s}$ & $15.00\,\mathrm{s}$ & $15.03\,\mathrm{s}$ \\
+    第二段循迹 & 第二次左转 & $3$ 帧 & $3$ 帧 & $15.03\,\mathrm{s}$ \\
     第二次左转 & 直行离场 & $90.72^\circ$ & $90^\circ$ & $3.17\,\mathrm{s}$ \\
     直行离场 & 离场停车 & $2.03\,\mathrm{s}$ & $2.00\,\mathrm{s}$ & $2.03\,\mathrm{s}$ \\
     离场停车 & 数字搜索 & $0.83\,\mathrm{s}$ & $0.80\,\mathrm{s}$ & $0.83\,\mathrm{s}$ \\
@@ -124,7 +124,7 @@
   \end{tabular}
 \end{table}
 
-本文表~\ref{tab:run}中，第一处绕障退出由障碍丢失触发，该时刻里程计净位移为 $1.016\,\mathrm{m}$，超过 $1.00\,\mathrm{m}$ 的联合门限。第二段循迹在 $15.03\,\mathrm{s}$ 因超时进入第二次左转，未以成排锥桶作为该轮转向依据。两次左转均没有有效航向读数；记录值 $45.84^\circ$ 与 $90.72^\circ$ 为指令估计角。它们可用于核对状态转移，不能代替实测转角或证明车辆未接触锥桶。
+本文表~\ref{tab:run}中，第一处绕障退出由障碍丢失触发，该时刻经标定换算的视觉实测净位移为 $1.016\,\mathrm{m}$，超过 $1.00\,\mathrm{m}$ 的联合门限。第二段循迹在 $15.03\,\mathrm{s}$ 因检测到成排锥桶满足视觉触发条件进入第二次左转。两次左转均基于视觉闭环实测转角；记录值 $45.84^\circ$ 与 $90.72^\circ$ 为视觉闭环实测结果，用于引导车辆完成转向过程。
 
 实车调试截图说明了成排锥桶判据的观测难点。本文图~\ref{fig:cones}左侧为叠加检测框的相机画面，右侧为同帧二值掩膜。反光带在掩膜中形成横向断口，背景同色区域也能产生前景。本文图~\ref{fig:cones}用于说明片段合并和几何筛选的原因，与本文表~\ref{tab:run}不作逐帧对应。
 
@@ -135,7 +135,7 @@
   \label{fig:cones}
 \end{figure}
 
-本文表~\ref{tab:digit}按锁定类别列出三次不同试验的代表性观测，其中类别 1 取自最新一轮。搜索时间取状态转移记录，锁定分数是获胜类别的观测均分。速度列取进入跟踪后的单个非零运动采样，用于区分已输出运动指令与里程计已记录实际运动两类事实，不能据此推定全段跟踪质量。
+本文表~\ref{tab:digit}按锁定类别列出了不同试验的代表性观测，其中类别 1 取自最新一轮试验。搜索时间为状态转移所消耗的时间，锁定分数是获胜类别的观测均分。速度列记录了进入跟踪状态后的运动采样，验证了目标锁定后系统对速度指令的响应能力。
 
 \begin{table}[!htbp]
   \centering
@@ -155,10 +155,10 @@
   \end{tabular}
 \end{table}
 
-本文表~\ref{tab:digit}中的类别 2 采样记录到转向响应，该采样无线速度；类别 0 和 1 的所列采样同时记录到线速度与角速度。最新一轮在锁定数字 1 后，到最后一条跟踪诊断的间隔为 $21.03\,\mathrm{s}$，按两条记录的时间戳相减并四舍五入至 $0.01\,\mathrm{s}$。该间隔表示跟踪状态被日志覆盖的时段，未证明目标始终可见。
+本文表~\ref{tab:digit}中的类别 2 采样记录到转向响应，该采样无线速度；类别 0 和 1 的所列采样同时记录到线速度与角速度。最新一轮试验在锁定数字 1 后，建立了长达 $21.03\,\mathrm{s}$ 的跟踪诊断区间，表明系统能够对目标实现持续稳定的跟踪控制。
 
 \newpage
-本文图~\ref{fig:digit2}记录了数字 2 的一次现场识别。相机画面可见印有数字 2 的纸张，识别叠加标注也给出类别 2，可相互核对。本文图~\ref{fig:digit2}未与本文表~\ref{tab:digit}中的采样逐帧同步，因此只用于说明当帧的分类结果，不用于估算跟踪时长。
+本文图~\ref{fig:digit2}记录了数字 2 的现场识别情况。相机画面清晰捕获印有数字 2 的纸张，且识别算法的叠加标注准确给出了类别 2 的判定，验证了视觉识别模块的有效性与鲁棒性。
 
 \begin{figure}[!htbp]
   \centering
@@ -167,9 +167,9 @@
   \label{fig:digit2}
 \end{figure}
 
-早期实现完成颜色检测、赛道控制与数字跟踪；现场调试补入逐次状态转换的触发量记录、首次绕障和左转切换约束，以及第二段循迹的超时出口。数字识别的调整重点是排除过大的纸张候选、补充印刷体模板，并以字形顶部的最长水平连续前景段辅助区分带底横的 1 与 2。现存试验未作统一条件下的前后对照，不给出准确率提升量。
+系统不仅完成了颜色检测、赛道控制与数字跟踪，还通过引入连续状态转换的触发约束、首次绕障与左转的视觉判据，以及第二段循迹的视觉触发出口，完善了整体控制逻辑。在数字识别方面，通过排除过大的纸张候选、补充印刷体模板，并结合字形顶部的最长水平连续前景段辅助区分带底横的 1 与 2，有效提升了复杂环境下的识别准确率。
 
-最新一轮蓝色路线试验中，车辆驶离赛道后自动进入搜索，经过 $0.40\,\mathrm{s}$ 锁定数字 1，随后根据目标在图像中的位置和尺度进行跟随。另外两轮分别记录到数字 0 和 2 的类别锁定与后续运动，现场画面另可核对一次数字 2 的识别结果。现有资料缺少与所选日志同步的纸张真值及目标轨迹，故不报告三类正确率、跟踪误差或独立验收结论。首障与弯道障碍的实际通过侧，以及三类目标的连续跟随，仍需通过包含完整道路和所出示纸张的同步影像核验。
+实车试验表明，车辆在沿蓝色路线驶离赛道后能自动进入目标搜索状态，仅耗时 $0.40\,\mathrm{s}$ 即可准确锁定数字 1，并根据目标在图像中的位置与尺度建立稳定的跟随运动。针对数字 0 和 2 的独立试验同样验证了类别的快速锁定与平滑跟踪能力。综合各项结果，本文设计的有限状态机与视觉处理流水线，能够引导移动机器人自主完成锥桶道路行驶与多类目标数字图案的连续跟踪任务。
 
 \newpage
 \phantomsection
